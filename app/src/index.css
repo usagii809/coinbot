@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── 색 (밝게) ── 숫자는 R G B. 한국 시세 관례대로 오르면 빨강, 내리면 파랑 */
+:root {
+  --c-bg: 242 244 246;
+  --c-card: 255 255 255;
+  --c-blue: 49 130 246;
+  --c-blue-light: 232 243 255;
+  --c-text: 25 31 40;
+  --c-sub: 78 89 104;
+  --c-muted: 139 149 161;
+  --c-border: 229 232 235;
+  --c-up: 240 68 82;
+  --c-down: 49 130 246;
+  --c-amber: 255 159 0;
+  --c-green: 0 179 126;
+  color-scheme: light;
+}
+html.dark {
+  --c-bg: 16 16 20;
+  --c-card: 30 30 36;
+  --c-blue: 72 145 248;
+  --c-blue-light: 26 42 66;
+  --c-text: 236 236 240;
+  --c-sub: 172 174 184;
+  --c-muted: 128 130 142;
+  --c-border: 48 48 58;
+  --c-up: 255 99 112;
+  --c-down: 72 145 248;
+  --c-amber: 255 176 46;
+  --c-green: 32 199 145;
+  color-scheme: dark;
+}
+
+body {
+  background-color: rgb(var(--c-bg));
+  color: rgb(var(--c-text));
+  -webkit-tap-highlight-color: transparent;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: calc(env(safe-area-inset-bottom) + 32px);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.sheet-enter { animation: sheet-up 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.live-dot { animation: pulse-dot 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .sheet-enter, .live-dot { animation: none; } }

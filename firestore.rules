@@ -1,0 +1,24 @@
+rules_version = '2';
+// Firebase 콘솔 → Firestore → 규칙에 붙여넣어요.
+// - 봇은 서비스 계정(관리자 권한)으로 쓰기 때문에 이 규칙의 영향을 받지 않아요.
+// - 앱은 OWNER_UID 한 사람만 읽을 수 있고, 쓸 수 있는 건 긴급 중지 요청 하나뿐이에요.
+// OWNER_UID: Firebase 콘솔 → Authentication → 사용자에서 내 계정의 '사용자 UID'를 복사해 넣어요.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner() {
+      return request.auth != null && request.auth.uid == "OWNER_UID";
+    }
+
+    match /{col}/{id} {
+      allow read: if isOwner() && col in ["bot", "strategies", "equity", "trades", "market", "backtest", "control"];
+    }
+
+    // 긴급 중지: pauseRequested를 true로만 바꿀 수 있어요 (재개는 텔레그램에서만)
+    match /control/state {
+      allow write: if isOwner()
+        && request.resource.data.pauseRequested == true
+        && request.resource.data.keys().hasOnly(["pauseRequested", "requestedAt", "by", "handledAt"])
+        && request.resource.data.by == request.auth.uid;
+    }
+  }
+}

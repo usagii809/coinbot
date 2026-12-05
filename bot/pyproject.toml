@@ -1,0 +1,10 @@
+[project]
+name = "btcbot"
+version = "0.1.1"
+description = "업비트 BTC 현물 자동매매 봇"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["src"]

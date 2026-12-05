@@ -1,0 +1,75 @@
+"""실행: python -m btcbot [--config 경로] [--check | --backtest]
+
+  --check     설정과 비밀값만 검사하고 끝냄 (배포 전 확인용)
+  --backtest  백테스트만 한 번 돌려 결과를 출력하고 끝냄 (업비트 공개 시세만 사용)
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+
+import structlog
+
+from .app import Bot
+from .config import load_config
+from .logging_setup import setup_logging
+from .secrets import load_secrets
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="btcbot")
+    ap.add_argument("--config", default=os.environ.get("BTCBOT_CONFIG", "/app/config/config.yaml"))
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--check", action="store_true")
+    g.add_argument("--backtest", action="store_true")
+    args = ap.parse_args()
+
+    cfg = load_config(args.config)
+    setup_logging(cfg.ops.log_level)
+    log = structlog.get_logger("main")
+
+    if args.backtest:
+        from .backtest.engine import backtest_from_upbit
+        from .upbit.client import UpbitClient
+
+        async def bt() -> dict:
+            up = UpbitClient(base_url=cfg.upbit.rest_base, access_key=None, secret_key=None)
+            try:
+                return await backtest_from_upbit(cfg, up)
+            finally:
+                await up.aclose()
+
+        res = asyncio.run(bt())
+        for r in res["results"]:
+            print(f"{r['name']:<8} 수익률 {r['returnPct']:+7.2f}%  최대낙폭 {r['mddPct']:7.2f}%  거래 {r['trades']:4d}회")
+        bh = res["buyHold"]
+        print(f"{'보유만':<8} 수익률 {bh['returnPct']:+7.2f}%  최대낙폭 {bh['mddPct']:7.2f}%")
+        return 0
+
+    secrets = load_secrets(live=cfg.live_enabled, telegram=cfg.telegram.enabled, firebase=cfg.firebase.enabled)
+    if args.check:
+        print(json.dumps({
+            "config": "ok",
+            "live_enabled": cfg.live_enabled,
+            "upbit_keys": secrets.has_upbit_keys,
+            "telegram": cfg.telegram.enabled,
+            "firebase": cfg.firebase.enabled,
+            "live_books": {sid: sc.live_krw for sid, sc in cfg.strategy_items() if sc.enabled and sc.live_krw > 0 and cfg.live_enabled},
+        }, ensure_ascii=False, indent=2))
+        return 0
+
+    cfg.ops.data_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        asyncio.run(Bot(cfg, secrets).run())
+    except Exception:
+        log.exception("bot_fatal")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

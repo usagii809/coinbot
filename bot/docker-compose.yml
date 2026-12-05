@@ -1,0 +1,36 @@
+services:
+  bot:
+    build: .
+    container_name: coinbot
+    restart: unless-stopped
+    volumes:
+      - ./config:/app/config:ro      # config.yaml (비밀값 없음)
+      - ./data:/data                 # 원장 DB · 백업 · heartbeat · KILL 파일
+    secrets:
+      - upbit_access_key
+      - upbit_secret_key
+      - telegram_bot_token
+      - source: firebase_service_account
+        target: firebase_service_account.json
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+# 비밀값 파일은 secrets/ 폴더에 두고 절대 커밋하지 않는다 (.gitignore에 있음)
+# 파일이 없으면 compose가 시작을 거부한다. 쓰지 않는 기능은 config.yaml에서 끄고 위아래 두 군데 줄을 지운다.
+secrets:
+  upbit_access_key:
+    file: ./secrets/upbit_access_key
+  upbit_secret_key:
+    file: ./secrets/upbit_secret_key
+  telegram_bot_token:
+    file: ./secrets/telegram_bot_token
+  firebase_service_account:
+    file: ./secrets/firebase_service_account.json
