@@ -123,6 +123,27 @@ def run_backtest(cfg: AppConfig, hourly: list[Candle], start: datetime, strategi
         if now.hour == 0 or i == len(hourly) - 1:
             bh_curve.append((now, c.close / bh_first))
 
+    def yearly(curve: list[tuple[datetime, float]]) -> dict[str, float]:
+        """연도별 수익률 (%). 그해 마지막 점 / 직전 해 마지막 점(첫해는 시작점)."""
+        out: dict[str, float] = {}
+        prev = curve[0][1] if curve else None
+        last_by_year: dict[int, float] = {}
+        for t, v in curve:
+            last_by_year[t.year] = v
+        for y in sorted(last_by_year):
+            if prev:
+                out[str(y)] = (last_by_year[y] / prev - 1) * 100
+            prev = last_by_year[y]
+        return out
+
+    def thin(curve: list[tuple[datetime, float]], max_points: int = 800) -> list[tuple[datetime, float]]:
+        """앱에 보낼 곡선은 점이 너무 많지 않게 (Firestore 문서 1MB 한도)."""
+        if len(curve) <= max_points:
+            return curve
+        step = len(curve) / max_points
+        picked = [curve[int(i * step)] for i in range(max_points)]
+        return picked[:-1] + [curve[-1]]
+
     total_hours = sum(1 for c in hourly if c.ts + timedelta(hours=1) >= start) or 1
     last = hourly[-1].close if hourly else 0.0
     results = []
@@ -139,7 +160,8 @@ def run_backtest(cfg: AppConfig, hourly: list[Candle], start: datetime, strategi
                 "winRatePct": (b.wins / b.sells * 100) if b.sells else None,
                 "feesKrw": b.fees,
                 "exposurePct": b.exposure_hours / total_hours * 100,
-                "curve": {"t": [t.isoformat() for t, _ in b.curve], "nav": [round(v, 5) for _, v in b.curve]},
+                "yearly": yearly(b.curve),
+                "curve": {"t": [t.isoformat() for t, _ in thin(b.curve)], "nav": [round(v, 5) for _, v in thin(b.curve)]},
             }
         )
     bh_navs = [v for _, v in bh_curve]
@@ -152,17 +174,29 @@ def run_backtest(cfg: AppConfig, hourly: list[Candle], start: datetime, strategi
         "buyHold": {
             "returnPct": (bh_navs[-1] - 1) * 100 if bh_navs else None,
             "mddPct": max_drawdown(bh_navs),
-            "curve": {"t": [t.isoformat() for t, _ in bh_curve], "nav": [round(v, 5) for v in bh_navs]},
+            "yearly": yearly(bh_curve),
+            "curve": {"t": [t.isoformat() for t, _ in thin(bh_curve)], "nav": [round(v, 5) for _, v in thin(bh_curve)]},
         },
     }
 
 
-async def fetch_hourly(upbit: UpbitClient, market: str, days: int) -> list[Candle]:
-    """1시간봉을 200개씩 거슬러 올라가며 받는다 (180일 + 준비 60일 ≈ 29회 호출)."""
-    need = (days + WARMUP_DAYS) * 24
+MAX_PAGES = 600  # 200개 × 600 = 12만 시간 ≈ 13년. 무한 루프 방지용 상한
+
+
+async def fetch_hourly(upbit: UpbitClient, market: str, days: int, progress=None) -> list[Candle]:
+    """1시간봉을 200개씩 거슬러 올라가며 받는다.
+
+    days > 0: 그 기간 + 준비 60일 (180일이면 약 29회 호출)
+    days = 0: 업비트에 있는 전체 (KRW-BTC는 2017년 9월부터, 약 450회 호출 · 1~2분)
+    """
+    need = (days + WARMUP_DAYS) * 24 if days > 0 else MAX_PAGES * 200
     rows: list[dict] = []
     to: str | None = None
-    while len(rows) < need:
+    pages = 0
+    while len(rows) < need and pages < MAX_PAGES:
+        pages += 1
+        if progress and pages % 50 == 0:
+            progress(pages, len(rows))
         page = await upbit.get_minute_candles(market, unit=60, count=200, to=to)
         if not page:
             break
@@ -176,9 +210,13 @@ async def fetch_hourly(upbit: UpbitClient, market: str, days: int) -> list[Candl
     return [c for c in candles if c.ts + timedelta(hours=1) <= now]
 
 
-async def backtest_from_upbit(cfg: AppConfig, upbit: UpbitClient) -> dict:
-    hourly = await fetch_hourly(upbit, cfg.upbit.market, cfg.backtest.days)
+async def backtest_from_upbit(cfg: AppConfig, upbit: UpbitClient, days: int | None = None, progress=None) -> dict:
+    days = cfg.backtest.days if days is None else days
+    hourly = await fetch_hourly(upbit, cfg.upbit.market, days, progress=progress)
     if not hourly:
         raise RuntimeError("백테스트용 캔들을 받지 못했습니다")
-    start = hourly[-1].ts - timedelta(days=cfg.backtest.days)
+    if days > 0:
+        start = hourly[-1].ts - timedelta(days=days)
+    else:
+        start = hourly[0].ts + timedelta(days=WARMUP_DAYS)  # 처음 60일은 지표 준비용
     return run_backtest(cfg, hourly, start)

@@ -53,7 +53,7 @@
    chmod 600 secrets/*
    docker compose build
    docker compose run --rm bot --check   # 설정 · 비밀값만 검사
-   docker compose run --rm bot --backtest # 백테스트만 한 번 (결과 출력)
+   docker compose run --rm bot --backtest # 백테스트만 한 번 (결과 출력, --days 0 을 붙이면 전체 기간)
    docker compose up -d                  # 시작
    docker compose logs -f                # 로그 보기
    ```
@@ -76,6 +76,7 @@
 | `windows\check.bat` | 설정 검사 + 백테스트 |
 | `windows\run.bat` | 봇 실행 (자동 재시작) |
 | `windows\resume.bat` | 실전 주문 중지 풀기 |
+| `windows\backtest_all.bat` | 전체 기간(2017년~) 백테스트 + 연도별 수익률 |
 | `windows\bot.bat --옵션` | 그 밖의 명령 (`--check` · `--backtest` · `--resume`) |
 
 노트북이 잠들거나 꺼지면 봇도 멈춰요. 깨어나서 `run.bat` 창이 살아 있으면 이어서 돌아요.
@@ -149,6 +150,8 @@
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v0.1.5 | 12/6 | 📜 전체 기간 백테스트: `--backtest --days 0`(Windows는 `windows\backtest_all.bat`)으로 업비트에 있는 2017년~ 전체를 돌리고 연도별 수익률 표를 출력. 설정 `backtest.days: 0`이면 앱의 백테스트 카드도 전체 기간 |
+| v0.1.4 | 12/6 | 🕘 Windows에서 `No time zone found with key Asia/Seoul`로 봇이 안 켜지던 문제: 시간대 데이터 패키지(`tzdata`) 추가 |
 | v0.1.3 | 12/6 | 🪟 Docker 없이 Windows에서 돌리는 실행 파일(`bot/windows/`: setup · check · run · resume), Windows에선 비밀값 파일 권한 경고 끔, Ctrl+C로 깔끔하게 종료 |
 | v0.1.2 | 12/6 | ⏯️ 텔레그램 없이도 재개: 서버에서 `docker compose run --rm bot --resume`. 텔레그램 · 업비트 키는 기본 꺼짐(쓸 때 `docker-compose.yml`의 `#` 지우기), 설정 예시에 Firebase 프로젝트 ID |
 | v0.1.1 | 12/6 | 🤖 첫 버전: 전략 3개(변동성 돌파 · 추세 추종 · 그리드) 모의 · 실전 장부, 리스크 가드 · 킬스위치, 180일 백테스트, 텔레그램 알림 · 명령, Firestore 연동 앱(실시간 · 구간별 수익률, 수익 곡선, 전략별 지표와 매수 · 매도 기준까지 거리, 매매 내역, 시장 지표, 백테스트 비교, 긴급 중지) |

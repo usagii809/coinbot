@@ -130,7 +130,14 @@ class FirebaseConfig(_Strict):
 
 class BacktestConfig(_Strict):
     enabled: bool = True
-    days: int = Field(default=180, ge=14, le=730)
+    days: int = Field(default=180, ge=0, le=5000)  # 0이면 업비트에 있는 전체 기간 (2017년~)
+
+    @field_validator("days")
+    @classmethod
+    def _days(cls, v: int) -> int:
+        if 0 < v < 14:
+            raise ValueError("backtest.days는 0(전체) 또는 14 이상이어야 합니다")
+        return v
     run_at: str = "09:10"  # 매일 이 시각(KST)에 다시 돌린다
     slippage_pct: float = Field(default=0.05, ge=0)
 

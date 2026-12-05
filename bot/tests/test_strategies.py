@@ -131,3 +131,14 @@ def test_backtest_runs_on_synthetic_data():
         assert r["mddPct"] <= 0
         assert len(r["curve"]["t"]) == len(r["curve"]["nav"]) > 50
     assert res["buyHold"]["returnPct"] is not None
+
+
+def test_backtest_yearly_and_thin_curve():
+    start = datetime(2024, 1, 1, tzinfo=UTC)
+    closes = [100_000_000 * (1 + 0.3 * math.sin(i / 400)) for i in range(24 * 900)]
+    hs = make_hourly(closes, start)
+    res = run_backtest(base_cfg(), hs, start + timedelta(days=60))
+    r = res["results"][0]
+    assert set(r["yearly"]) == {"2024", "2025", "2026"}
+    assert len(r["curve"]["nav"]) <= 800
+    assert set(res["buyHold"]["yearly"]) == {"2024", "2025", "2026"}

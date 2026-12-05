@@ -28,6 +28,7 @@ def main() -> int:
     g.add_argument("--check", action="store_true")
     g.add_argument("--backtest", action="store_true")
     g.add_argument("--resume", action="store_true")
+    ap.add_argument("--days", type=int, default=None, help="--backtest 기간(일). 0이면 전체 기간")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -38,18 +39,29 @@ def main() -> int:
         from .backtest.engine import backtest_from_upbit
         from .upbit.client import UpbitClient
 
+        def progress(pages: int, n: int) -> None:
+            print(f"  캔들 받는 중... {n:,}개", flush=True)
+
         async def bt() -> dict:
             up = UpbitClient(base_url=cfg.upbit.rest_base, access_key=None, secret_key=None)
             try:
-                return await backtest_from_upbit(cfg, up)
+                return await backtest_from_upbit(cfg, up, days=args.days, progress=progress)
             finally:
                 await up.aclose()
 
         res = asyncio.run(bt())
-        for r in res["results"]:
-            print(f"{r['name']:<8} 수익률 {r['returnPct']:+7.2f}%  최대낙폭 {r['mddPct']:7.2f}%  거래 {r['trades']:4d}회")
-        bh = res["buyHold"]
-        print(f"{'보유만':<8} 수익률 {bh['returnPct']:+7.2f}%  최대낙폭 {bh['mddPct']:7.2f}%")
+        print(f"기간: {res['from'][:10]} ~ {res['to'][:10]}")
+        rows = [(r["name"], r) for r in res["results"]] + [("보유만", res["buyHold"])]
+        for name, r in rows:
+            trades = f"  거래 {r['trades']:5d}회" if "trades" in r else ""
+            print(f"{name:<8} 수익률 {r['returnPct']:+9.2f}%  최대낙폭 {r['mddPct']:7.2f}%{trades}")
+        years = sorted({y for _, r in rows for y in r.get("yearly", {})})
+        if len(years) > 1:
+            print("\n연도별 수익률 (%)")
+            print("연도   " + "".join(f"{name:>10}" for name, _ in rows))
+            for y in years:
+                cells = "".join(f"{r.get('yearly', {}).get(y, float('nan')):>+10.1f}" for _, r in rows)
+                print(f"{y}  {cells}")
         return 0
 
     if args.resume:
