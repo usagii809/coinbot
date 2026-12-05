@@ -2,6 +2,7 @@
 
   --check     설정과 비밀값만 검사하고 끝냄 (배포 전 확인용)
   --backtest  백테스트만 한 번 돌려 결과를 출력하고 끝냄 (업비트 공개 시세만 사용)
+  --export-candles  전체 기간 1시간봉을 data/candles_<마켓>_1h.csv.gz 로 저장 (전략 연구용)
   --resume    실전 주문 중지를 풀고 끝냄 (텔레그램 /resume 대신). 봇이 돌고 있어도 10초 안에 반영
 """
 
@@ -28,12 +29,16 @@ def main() -> int:
     g.add_argument("--check", action="store_true")
     g.add_argument("--backtest", action="store_true")
     g.add_argument("--resume", action="store_true")
+    g.add_argument("--export-candles", action="store_true")
     ap.add_argument("--days", type=int, default=None, help="--backtest 기간(일). 0이면 전체 기간")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
     setup_logging(cfg.ops.log_level)
     log = structlog.get_logger("main")
+
+    if args.export_candles:
+        return export_candles(cfg)
 
     if args.backtest:
         from .backtest.engine import backtest_from_upbit
@@ -88,6 +93,33 @@ def main() -> int:
     except Exception:
         log.exception("bot_fatal")
         return 1
+    return 0
+
+
+def export_candles(cfg) -> int:
+    """업비트 공개 시세로 전체 1시간봉을 받아 gzip CSV로 저장한다 (키 필요 없음)."""
+    import csv
+    import gzip
+
+    from .backtest.engine import fetch_hourly
+    from .upbit.client import UpbitClient
+
+    async def run():
+        up = UpbitClient(base_url=cfg.upbit.rest_base, access_key=None, secret_key=None)
+        try:
+            return await fetch_hourly(up, cfg.upbit.market, 0, progress=lambda p, n: print(f"  캔들 받는 중... {n:,}개", flush=True))
+        finally:
+            await up.aclose()
+
+    candles = asyncio.run(run())
+    cfg.ops.data_dir.mkdir(parents=True, exist_ok=True)
+    out = cfg.ops.data_dir / f"candles_{cfg.upbit.market}_1h.csv.gz"
+    with gzip.open(out, "wt", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["ts_utc", "open", "high", "low", "close", "volume"])
+        for c in candles:
+            w.writerow([c.ts.isoformat(), c.open, c.high, c.low, c.close, c.volume])
+    print(f"저장: {out.resolve()}  ({len(candles):,}개, {candles[0].ts:%Y-%m-%d} ~ {candles[-1].ts:%Y-%m-%d})")
     return 0
 
 

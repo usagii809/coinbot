@@ -1,6 +1,6 @@
 [project]
 name = "btcbot"
-version = "0.1.6"
+version = "0.1.7"
 description = "업비트 BTC 현물 자동매매 봇"
 requires-python = ">=3.12"
 
