@@ -78,6 +78,7 @@
 | `windows\resume.bat` | 실전 주문 중지 풀기 |
 | `windows\backtest_all.bat` | 전체 기간(2017년~) 백테스트 + 연도별 수익률 |
 | `windows\export_candles.bat` | 전체 기간 1시간봉을 파일로 저장 (전략 연구용) |
+| `windows\export_1m.bat` | 전체 기간 1분봉을 연도별 파일로 저장 (1시간 남짓, 이어받기 됨) |
 | `windows\bot.bat --옵션` | 그 밖의 명령 (`--check` · `--backtest` · `--resume`) |
 
 노트북이 잠들거나 꺼지면 봇도 멈춰요. 깨어나서 `run.bat` 창이 살아 있으면 이어서 돌아요.
@@ -151,6 +152,7 @@
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v0.1.8 | 12/6 | ⏱️ 1분봉 내보내기: `--export-candles --unit 1`(Windows는 `windows\export_1m.bat`) → 연도별 파일. 끊겨도 다시 실행하면 이어서 받아요 |
 | v0.1.7 | 12/6 | 📦 전략 연구용 캔들 내보내기: `--export-candles`(Windows는 `windows\export_candles.bat`) → `data/candles_KRW-BTC_1h.csv.gz` |
 | v0.1.6 | 12/6 | 🐛 추세 추종이 고점 근처에서 손절된 뒤 그 고점을 다시 넘을 때까지 몇 년씩 못 들어가던 문제 (전체 기간 백테스트에서 2019 · 2022 · 2023년 거래 0). 추세가 한 번 꺾였다 살아나면 다시 들어가요 |
 | v0.1.5 | 12/6 | 📜 전체 기간 백테스트: `--backtest --days 0`(Windows는 `windows\backtest_all.bat`)으로 업비트에 있는 2017년~ 전체를 돌리고 연도별 수익률 표를 출력. 설정 `backtest.days: 0`이면 앱의 백테스트 카드도 전체 기간 |

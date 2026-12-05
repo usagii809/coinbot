@@ -3,6 +3,7 @@
   --check     설정과 비밀값만 검사하고 끝냄 (배포 전 확인용)
   --backtest  백테스트만 한 번 돌려 결과를 출력하고 끝냄 (업비트 공개 시세만 사용)
   --export-candles  전체 기간 1시간봉을 data/candles_<마켓>_1h.csv.gz 로 저장 (전략 연구용)
+                    --unit 1 을 붙이면 1분봉을 연도별 파일로 (1시간 남짓, 끊기면 다시 실행하면 이어서)
   --resume    실전 주문 중지를 풀고 끝냄 (텔레그램 /resume 대신). 봇이 돌고 있어도 10초 안에 반영
 """
 
@@ -31,6 +32,7 @@ def main() -> int:
     g.add_argument("--resume", action="store_true")
     g.add_argument("--export-candles", action="store_true")
     ap.add_argument("--days", type=int, default=None, help="--backtest 기간(일). 0이면 전체 기간")
+    ap.add_argument("--unit", type=int, default=60, choices=[1, 3, 5, 10, 15, 30, 60, 240], help="--export-candles 분봉 단위")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -38,7 +40,7 @@ def main() -> int:
     log = structlog.get_logger("main")
 
     if args.export_candles:
-        return export_candles(cfg)
+        return export_candles(cfg) if args.unit == 60 else export_minutes(cfg, args.unit)
 
     if args.backtest:
         from .backtest.engine import backtest_from_upbit
@@ -120,6 +122,78 @@ def export_candles(cfg) -> int:
         for c in candles:
             w.writerow([c.ts.isoformat(), c.open, c.high, c.low, c.close, c.volume])
     print(f"저장: {out.resolve()}  ({len(candles):,}개, {candles[0].ts:%Y-%m-%d} ~ {candles[-1].ts:%Y-%m-%d})")
+    return 0
+
+
+def export_minutes(cfg, unit: int) -> int:
+    """전체 기간 분봉을 연도별 파일(data/candles_<마켓>_<unit>m_<연도>.csv.gz)로 저장한다.
+
+    - 최신부터 과거로 200개씩 거슬러 올라간다. 1분봉 9년치는 약 2만 4천 번 호출, 1시간 남짓.
+    - 끊겨도 다시 실행하면 이어서 받는다 (진행 위치를 data/export_<unit>m_state.json에 저장).
+    - 돌고 있는 봇과 같은 IP를 쓰므로 초당 6회로 천천히 받는다.
+    """
+    import csv
+    import gzip
+    import time
+
+    from .upbit.client import UpbitClient
+    from .upbit.ratelimit import RateLimiter
+
+    data = cfg.ops.data_dir
+    data.mkdir(parents=True, exist_ok=True)
+    state_path = data / f"export_{unit}m_state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
+    if state.get("done"):
+        print("이미 다 받았습니다. 처음부터 다시 받으려면", state_path, "을 지우세요.")
+        return 0
+    market = cfg.upbit.market
+
+    async def run() -> int:
+        up = UpbitClient(base_url=cfg.upbit.rest_base, access_key=None, secret_key=None,
+                         limiter=RateLimiter({"quotation": 6.0, "exchange": 1.0, "order": 1.0}))
+        to = state.get("to")
+        total = int(state.get("count", 0))
+        buf: dict[str, list] = {}
+        t0 = time.time()
+
+        def flush() -> None:
+            # 연도별로 모아 둔 줄을 gzip 조각 하나로 통째로 쓰고 닫은 뒤에 진행 위치를 저장한다.
+            # 창을 갑자기 닫아도 파일이 깨지지 않고, 다시 실행하면 마지막 저장 위치부터 이어 받는다.
+            for y, rows in buf.items():
+                with gzip.open(data / f"candles_{market}_{unit}m_{y}.csv.gz", "at", encoding="utf-8", newline="") as f:
+                    csv.writer(f).writerows(rows)
+            buf.clear()
+            state.update(to=to, count=total)
+            state_path.write_text(json.dumps(state), encoding="utf-8")
+
+        try:
+            while True:
+                page = await up.get_minute_candles(market, unit=unit, count=200, to=to)
+                if not page:
+                    break
+                for r in page:
+                    ts = r["candle_date_time_utc"]
+                    buf.setdefault(ts[:4], []).append(
+                        [ts, r["opening_price"], r["high_price"], r["low_price"], r["trade_price"], r.get("candle_acc_trade_volume", 0)])
+                total += len(page)
+                to = min(r["candle_date_time_utc"] for r in page)
+                if total % 20000 < 200:
+                    flush()
+                    print(f"  {to[:10]} 까지 · {total:,}개 · {(time.time() - t0) / 60:.0f}분", flush=True)
+                if len(page) < 200:
+                    break
+            flush()
+        finally:
+            await up.aclose()
+        return total
+
+    total = asyncio.run(run())
+    state["done"] = True
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    files = sorted(data.glob(f"candles_{market}_{unit}m_*.csv.gz"))
+    print(f"끝: {total:,}개 · 파일 {len(files)}개 (열: ts_utc,open,high,low,close,volume · 최신이 위)")
+    for p_ in files:
+        print(f"  {p_.resolve()}  {p_.stat().st_size / 1e6:.1f}MB")
     return 0
 
 
