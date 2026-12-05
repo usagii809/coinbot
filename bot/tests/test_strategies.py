@@ -142,3 +142,15 @@ def test_backtest_yearly_and_thin_curve():
     assert set(r["yearly"]) == {"2024", "2025", "2026"}
     assert len(r["curve"]["nav"]) <= 800
     assert set(res["buyHold"]["yearly"]) == {"2024", "2025", "2026"}
+
+
+def test_trend_reentry_resets_after_trend_break():
+    """손절 뒤 고점을 못 넘어도, 추세가 한 번 꺾였다 살아나면 다시 들어간다."""
+    cfg = TrendFollowingConfig(ema_fast=5, ema_slow=10, atr_period=5, atr_mult=2.0)
+    s = TrendFollowing(cfg)
+    st: dict = {"in_pos": False, "reentry_above": 10_000.0}  # 도달 못 할 고점
+    down = make_hourly([200 - i for i in range(30)], datetime(2026, 1, 1, tzinfo=UTC))
+    assert s.evaluate(MarketData(down[-1].ts, 170.0, down, []), st).exposure == 0.0
+    assert "reentry_above" not in st  # 하락 추세에서 초기화
+    up = make_hourly([100 + i for i in range(30)], datetime(2026, 1, 3, tzinfo=UTC))
+    assert s.evaluate(MarketData(up[-1].ts, 130.0, up, []), st).exposure == 1.0

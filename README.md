@@ -150,6 +150,7 @@
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v0.1.6 | 12/6 | 🐛 추세 추종이 고점 근처에서 손절된 뒤 그 고점을 다시 넘을 때까지 몇 년씩 못 들어가던 문제 (전체 기간 백테스트에서 2019 · 2022 · 2023년 거래 0). 추세가 한 번 꺾였다 살아나면 다시 들어가요 |
 | v0.1.5 | 12/6 | 📜 전체 기간 백테스트: `--backtest --days 0`(Windows는 `windows\backtest_all.bat`)으로 업비트에 있는 2017년~ 전체를 돌리고 연도별 수익률 표를 출력. 설정 `backtest.days: 0`이면 앱의 백테스트 카드도 전체 기간 |
 | v0.1.4 | 12/6 | 🕘 Windows에서 `No time zone found with key Asia/Seoul`로 봇이 안 켜지던 문제: 시간대 데이터 패키지(`tzdata`) 추가 |
 | v0.1.3 | 12/6 | 🪟 Docker 없이 Windows에서 돌리는 실행 파일(`bot/windows/`: setup · check · run · resume), Windows에선 비밀값 파일 권한 경고 끔, Ctrl+C로 깔끔하게 종료 |

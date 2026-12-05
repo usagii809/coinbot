@@ -5,7 +5,9 @@
 - 상승 추세가 되면 전액 매수
 - 보유 중 최고가 − atr_mult × ATR 을 추적 손절선으로 두고, 가격이 깨면 전량 매도
 - 추세가 꺾여도(EMA fast < slow) 전량 매도
-- 손절로 나온 뒤에는 손절 당시 최고가를 다시 넘을 때까지 재진입하지 않는다 (같은 자리에서 반복 손절 방지)
+- 손절로 나온 뒤에는 (a) 손절 당시 최고가를 다시 넘거나 (b) 추세가 한 번 꺾였다가(EMA fast < slow) 새로 살아날 때까지
+  재진입하지 않는다 (같은 자리에서 반복 손절 방지).
+  (b)가 없으면 고점 근처에서 손절된 뒤 그 고점을 넘을 때까지 몇 년씩 못 들어간다 (v0.1.6에서 고침)
 
 판단에는 완성된 1시간봉만 쓰고, 손절선 확인에만 실시간 가격을 쓴다.
 """
@@ -56,7 +58,7 @@ class TrendFollowing:
                 state.pop("reentry_above", None)
                 exit_reason = "추세 꺾임 (단기 평균 < 장기 평균)"
         else:
-            if reentry_above is not None and md.price > float(reentry_above):
+            if reentry_above is not None and (md.price > float(reentry_above) or fast < slow):
                 state.pop("reentry_above", None)
                 reentry_above = None
             if trend_up and reentry_above is None:
