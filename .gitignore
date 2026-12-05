@@ -1,0 +1,11 @@
+# 봇
+bot/secrets/*
+!bot/secrets/README.md
+bot/data/
+bot/config/config.yaml
+__pycache__/
+*.pyc
+.pytest_cache/
+# 앱
+app/node_modules/
+app/dist/
