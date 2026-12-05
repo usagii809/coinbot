@@ -44,8 +44,9 @@ def _read_secret(name: str, secrets_dir: Path, *, required: bool) -> SecretStr |
     path = secrets_dir / name
     if path.is_file():
         mode = path.stat().st_mode
-        # 그룹·기타 사용자에게 읽기 권한이 있으면 경고 (컨테이너 밖 호스트 파일 권한 실수 탐지용).
-        if mode & (stat.S_IRGRP | stat.S_IROTH):
+        # 그룹·기타 사용자에게 읽기 권한이 있으면 경고 (리눅스 서버의 파일 권한 실수 탐지용).
+        # Windows는 이 권한 비트를 쓰지 않아서 검사하지 않는다.
+        if os.name != "nt" and mode & (stat.S_IRGRP | stat.S_IROTH):
             log.warning("secret_file_permissions_too_open", secret=name, mode=oct(mode & 0o777))
         value = path.read_text(encoding="utf-8").strip()
         if not value:

@@ -59,6 +59,27 @@
    ```
 7. **앱 배포**: 레포 **Settings → Pages → Build and deployment → Source**를 **GitHub Actions**로. `main`에 올리면 테스트 → 빌드 → 배포가 자동으로 돼요. 폰 사파리에서 열고 공유 → 홈 화면에 추가.
 
+## Windows 노트북에서 Docker 없이 돌리기 (임시)
+
+관리자 권한이 없어 Docker를 못 깔 때 쓰는 방법이에요. 봇은 같고, 실행만 `bot/windows/`의 파일로 해요.
+
+1. [python.org](https://www.python.org/downloads/)에서 Python 3.13을 받아 설치해요. 첫 화면에서 **Add python.exe to PATH** 체크, **Use admin privileges when installing py.exe** 체크 해제 → Install Now
+2. GitHub 저장소 **Code → Download ZIP**으로 받아 `C:\coinbot`처럼 **OneDrive 밖** 폴더에 풀어요 (OneDrive가 원장 DB를 동기화하면 파일이 깨질 수 있어요)
+3. `bot\secrets\`에 `firebase_service_account.json`을 넣어요
+4. `bot\windows\setup.bat` 더블클릭 (처음 한 번: 패키지 설치 + `config.yaml` 만들기)
+5. `bot\windows\check.bat` 더블클릭 (설정 검사 + 백테스트 한 번)
+6. `bot\windows\run.bat` 더블클릭 → 검은 창이 떠 있는 동안 봇이 돌아요. 멈추면 10초 뒤 자동으로 다시 켜져요. **창을 닫으면 봇이 꺼져요.**
+
+| 파일 | 하는 일 |
+|---|---|
+| `windows\setup.bat` | 처음 한 번 설치 |
+| `windows\check.bat` | 설정 검사 + 백테스트 |
+| `windows\run.bat` | 봇 실행 (자동 재시작) |
+| `windows\resume.bat` | 실전 주문 중지 풀기 |
+| `windows\bot.bat --옵션` | 그 밖의 명령 (`--check` · `--backtest` · `--resume`) |
+
+노트북이 잠들거나 꺼지면 봇도 멈춰요. 깨어나서 `run.bat` 창이 살아 있으면 이어서 돌아요.
+
 ## 실전으로 바꾸기
 
 모의로 최소 2주 돌려서 앱의 모의 탭 · 백테스트를 본 다음에 해요.
@@ -128,6 +149,7 @@
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v0.1.3 | 12/6 | 🪟 Docker 없이 Windows에서 돌리는 실행 파일(`bot/windows/`: setup · check · run · resume), Windows에선 비밀값 파일 권한 경고 끔, Ctrl+C로 깔끔하게 종료 |
 | v0.1.2 | 12/6 | ⏯️ 텔레그램 없이도 재개: 서버에서 `docker compose run --rm bot --resume`. 텔레그램 · 업비트 키는 기본 꺼짐(쓸 때 `docker-compose.yml`의 `#` 지우기), 설정 예시에 Firebase 프로젝트 ID |
 | v0.1.1 | 12/6 | 🤖 첫 버전: 전략 3개(변동성 돌파 · 추세 추종 · 그리드) 모의 · 실전 장부, 리스크 가드 · 킬스위치, 180일 백테스트, 텔레그램 알림 · 명령, Firestore 연동 앱(실시간 · 구간별 수익률, 수익 곡선, 전략별 지표와 매수 · 매도 기준까지 거리, 매매 내역, 시장 지표, 백테스트 비교, 긴급 중지) |
 

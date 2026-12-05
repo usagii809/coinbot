@@ -70,6 +70,9 @@ def main() -> int:
     cfg.ops.data_dir.mkdir(parents=True, exist_ok=True)
     try:
         asyncio.run(Bot(cfg, secrets).run())
+    except KeyboardInterrupt:  # Windows에서 Ctrl+C
+        log.info("bot_stopped_by_user")
+        return 0
     except Exception:
         log.exception("bot_fatal")
         return 1
