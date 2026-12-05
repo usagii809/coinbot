@@ -61,7 +61,7 @@ export function useRecentTrades<T>(n = 100): Live<T[]> {
   return state;
 }
 
-/** 긴급 중지 요청. 봇이 15초 안에 읽고 실전 주문을 멈춰요. 재개는 텔레그램 /resume으로만 */
+/** 긴급 중지 요청. 봇이 15초 안에 읽고 실전 주문을 멈춰요. 재개는 서버 명령(--resume)이나 텔레그램 /resume으로만 */
 export async function requestPause(uid: string): Promise<void> {
   if (isDemo) return;
   await setDoc(doc(db, "control", "state"), { pauseRequested: true, requestedAt: serverTimestamp(), by: uid }, { merge: true });

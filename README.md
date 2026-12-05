@@ -44,9 +44,9 @@
    - 권한은 **자산조회 · 주문조회 · 주문하기**만. **출금하기는 절대 켜지 않아요.**
    - 허용 IP에 서버 IP 하나만 등록해요.
    - Access Key → `bot/secrets/upbit_access_key`, Secret Key → `bot/secrets/upbit_secret_key`
-3. **텔레그램 봇**: BotFather로 봇을 만들고 토큰을 `bot/secrets/telegram_bot_token`에. 봇에게 아무 말이나 보낸 뒤 `https://api.telegram.org/bot<토큰>/getUpdates`에서 내 `chat.id`와 `from.id`를 확인해요.
+3. **텔레그램 봇 (선택)**: 없어도 돌아가요 (기본 꺼짐). 쓰려면 BotFather로 봇을 만들고 토큰을 `bot/secrets/telegram_bot_token`에. 봇에게 아무 말이나 보낸 뒤 `https://api.telegram.org/bot<토큰>/getUpdates`에서 내 `chat.id`와 `from.id`를 확인해서 `config.yaml`의 `telegram`에 넣고, `docker-compose.yml`의 telegram 줄 `#`를 지워요. 체결 · 자동 중지 알림이 폰으로 오니 실전 전에는 붙이는 걸 권해요.
 4. **서버**: 고정 IP가 있는 리눅스 VPS에 Docker를 설치하고 이 레포의 `bot/` 폴더를 올려요.
-5. **설정**: `bot/config/config.example.yaml`을 `bot/config/config.yaml`로 복사해서 텔레그램 ID · Firebase 프로젝트 ID를 넣어요.
+5. **설정**: `bot/config/config.example.yaml`을 `bot/config/config.yaml`로 복사해요. Firebase 프로젝트 ID(`coinbot-fe104`)는 이미 들어 있어요.
 6. **확인 후 시작**
    ```bash
    cd bot
@@ -65,8 +65,9 @@
 
 1. `config.yaml`에서 `live_enabled: true`
 2. 실전으로 돌릴 전략에만 `live_krw`를 넣어요 (예: `trend.live_krw: 50000`). 합계는 `risk.max_total_live_krw`(기본 30만원)를 넘을 수 없어요.
-3. 업비트 원화 잔고가 `live_krw` 합계보다 많은지 확인
-4. `docker compose up -d --build`로 다시 시작
+3. 업비트 키 파일 두 개를 `bot/secrets/`에 넣고 `docker-compose.yml`의 upbit 줄 `#`를 지워요
+4. 업비트 원화 잔고가 `live_krw` 합계보다 많은지 확인
+5. `docker compose up -d --build`로 다시 시작
 
 - `live_krw`를 나중에 늘리거나 줄여도 수익률은 기준가(NAV) 방식이라 틀어지지 않아요. 줄일 땐 장부 현금이 그만큼 있어야 해요.
 - 실전을 끄기 전에는 그 전략 장부의 BTC를 먼저 정리해요 (끄면 봇이 그 장부를 더 이상 관리하지 않아요).
@@ -75,9 +76,9 @@
 
 | 방법 | 멈추는 것 | 다시 켜기 |
 |---|---|---|
-| 앱 **실전 주문 긴급 중지** (두 번 누르기) | 실전 매수 · 매도 (15초 안에) | 텔레그램 `/resume` → 재개 확인 |
-| 텔레그램 `/pause` | 실전 매수 · 매도 | 텔레그램 `/resume` |
-| 서버에서 `touch bot/data/KILL` | 실전 매수 · 매도 | 파일 지우고 `/resume` |
+| 앱 **실전 주문 긴급 중지** (두 번 누르기) | 실전 매수 · 매도 (15초 안에) | 서버 `docker compose run --rm bot --resume` 또는 텔레그램 `/resume` |
+| 텔레그램 `/pause` | 실전 매수 · 매도 | 위와 같아요 |
+| 서버에서 `touch bot/data/KILL` | 실전 매수 · 매도 | 파일 지우고 위와 같이 재개 |
 | `docker compose stop` | 봇 전체 | `docker compose start` |
 
 멈춰도 보유 BTC를 자동으로 팔지 않아요. 모의 장부는 계속 돌아요.
@@ -127,6 +128,7 @@
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v0.1.2 | 12/6 | ⏯️ 텔레그램 없이도 재개: 서버에서 `docker compose run --rm bot --resume`. 텔레그램 · 업비트 키는 기본 꺼짐(쓸 때 `docker-compose.yml`의 `#` 지우기), 설정 예시에 Firebase 프로젝트 ID |
 | v0.1.1 | 12/6 | 🤖 첫 버전: 전략 3개(변동성 돌파 · 추세 추종 · 그리드) 모의 · 실전 장부, 리스크 가드 · 킬스위치, 180일 백테스트, 텔레그램 알림 · 명령, Firestore 연동 앱(실시간 · 구간별 수익률, 수익 곡선, 전략별 지표와 매수 · 매도 기준까지 거리, 매매 내역, 시장 지표, 백테스트 비교, 긴급 중지) |
 
 ## 폴더 구조

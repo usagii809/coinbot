@@ -95,7 +95,7 @@ class RiskGuard:
         prefix = "[자동 중지]" if auto else "[중지]"
         await self.notifier.send(
             f"{prefix} 실전 주문을 멈췄습니다 (모의는 계속).\n사유: {reason}\n"
-            "보유 BTC는 그대로입니다. 원인을 확인한 뒤 /resume 으로 재개하세요."
+            "보유 BTC는 그대로입니다. 원인을 확인한 뒤 재개하세요 (서버: docker compose run --rm bot --resume / 텔레그램: /resume)."
         )
 
     def resume(self) -> None:
@@ -106,6 +106,8 @@ class RiskGuard:
 
     # ------------------------------------------------------------------ 오류 집계
     async def record_api_error(self, detail: str) -> None:
+        if self._consecutive_errors >= self.cfg.max_consecutive_errors and not self.ledger.kv_get(KV_HALT):
+            self._consecutive_errors = 0  # 서버 명령(--resume)으로 재개된 뒤: 오류 횟수를 새로 센다
         self._consecutive_errors += 1
         log.warning("order_api_error", count=self._consecutive_errors, detail=detail)
         if self._consecutive_errors >= self.cfg.max_consecutive_errors:

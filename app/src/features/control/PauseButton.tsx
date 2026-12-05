@@ -1,5 +1,5 @@
 // 긴급 중지: 두 번 눌러야 보내져요. 봇이 15초 안에 읽고 실전 주문을 멈춰요 (모의는 계속).
-// 다시 켜는 건 텔레그램 /resume으로만 (앱이 털려도 마음대로 재개할 수 없게).
+// 다시 켜는 건 서버 명령(--resume)이나 텔레그램 /resume으로만 (앱이 털려도 마음대로 재개할 수 없게).
 import { useState } from "react";
 import { requestPause } from "../../data/hooks";
 import type { BotStatus } from "../../lib/types";
@@ -11,7 +11,7 @@ export function PauseButton({ status, uid }: { status: BotStatus | null; uid: st
 
   if (!status?.liveEnabled) return null;
   if (status.halted) {
-    return <div className="text-center text-xs text-c-muted py-2">실전 주문 중지 상태예요. 재개는 텔레그램 /resume</div>;
+    return <div className="text-center text-xs text-c-muted py-2">실전 주문 중지 상태예요. 재개는 서버 명령(--resume) 또는 텔레그램 /resume</div>;
   }
 
   const press = async () => {

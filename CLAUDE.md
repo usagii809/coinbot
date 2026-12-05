@@ -12,6 +12,8 @@
 
 ## 함께 일하는 방식
 
+- `app/src/lib/firebaseConfig.ts`는 사용자가 GitHub에서 직접 실제 값으로 고쳤어요. Claude 쪽 사본은 자리표시 값이라 **zip에 넣지 않아요** (넣으면 앱 로그인이 깨져요).
+- GitHub 웹 업로드는 이름이 점(.)으로 시작하는 파일(`.github/…`, `.gitignore`, `.dockerignore`)을 건너뛰어요. 이런 파일이 바뀌면 Add file → Create new file로 직접 만들도록 안내해요.
 - 바뀐 파일을 폴더 구조 그대로 zip으로 묶어서 전달하고, "zip을 풀어서 `bot/` · `app/` · `README.md`를 레포 맨 위(루트)에 덮어 올리면 돼요"처럼 **어디에 올릴지 꼭 적어요.**
 - **Claude가 GitHub에 직접 올릴 수 있는 세션이면** 브랜치를 만들어 PR을 열고, 사용자가 머지해요.
 - 서버(봇)는 레포를 올린 뒤 서버에서 `git pull` → `docker compose up -d --build`로 반영해요. 앱은 `main`에 올라가면 자동 배포돼요.
@@ -31,7 +33,7 @@
 | 킬스위치는 실전만 멈추고 모의는 계속 | 모의 성적 비교가 끊기지 않게. 앱 문구도 "실전 주문 중지" |
 | 킬스위치 · 손실 한도로 멈춰도 **자동으로 팔지 않아요** | 오류 때문에 손절하는 게 더 큰 사고일 수 있어요 |
 | 하루 손실 한도는 매수만 막고 매도는 허용 | 손절 매도까지 막으면 손실이 커질 수 있어요 |
-| 앱은 읽기 + 긴급 중지 요청만. **재개는 텔레그램 `/resume` + 확인 버튼으로만** | 앱 로그인이 털려도 마음대로 실전을 켤 수 없게 |
+| 앱은 읽기 + 긴급 중지 요청만. **재개는 서버 명령(`--resume`)이나 텔레그램 `/resume` + 확인 버튼으로만** | 앱 로그인이 털려도 마음대로 실전을 켤 수 없게 |
 | 봇 서버는 외부 접속을 받지 않아요 (Firestore · 텔레그램 롱 폴링) | 서버에 열린 포트가 없으면 공격면이 줄어요 |
 | 수익률은 기준가(NAV · 좌수) 방식 | 실전 금액을 중간에 바꿔도 수익률이 틀어지지 않게 |
 | 비밀값은 Docker secrets 파일로만 (`.env` 안 씀) | 이미지 · 로그 · 레포에 키가 남지 않게. 로그는 key/token 필드를 가려요 |
@@ -40,9 +42,10 @@
 
 ## 외부 설정 (레포 밖)
 
-- **Firebase 프로젝트:** 새로 만들 예정 (이름 미정). 보안 규칙은 `firestore.rules`를 콘솔에 붙여넣어요. `OWNER_UID` 바꾸기를 잊지 않기.
+- **Firebase 프로젝트:** `coinbot-fe104` (Spark 무료, Firestore 서울 `asia-northeast3`). 로그인 계정 1개, 보안 규칙은 콘솔에 게시함 (UID가 들어간 버전. 레포의 `firestore.rules`는 `OWNER_UID` 자리표시 그대로). 서비스 계정 키는 사용자가 보관 중 → 서버의 `bot/secrets/firebase_service_account.json`.
+- **앱 주소:** https://usagii809.github.io/coinbot/ (저장소 `usagii809/coinbot`, Pages 소스 GitHub Actions)
 - **업비트 키:** 자산조회 · 주문조회 · 주문하기만, 출금 끔, 서버 IP만 허용. 봇은 키의 권한을 스스로 확인할 수 없어서 사람이 발급할 때 확인해요.
-- **텔레그램 봇:** BotFather로 만들어 `config.yaml`의 `chat_id` · `allowed_user_ids`에 내 ID.
+- **텔레그램 봇:** 아직 없음 (사용자가 텔레그램 계정이 없어 일단 끄고 진행). 실전 전에 붙이기를 권함. 붙일 땐 BotFather → `config.yaml`의 `chat_id` · `allowed_user_ids` → `docker-compose.yml`의 telegram 줄 `#` 지우기.
 - **서버:** 고정 IP 리눅스 VPS + Docker (미정). 원장은 `bot/data/ledger.db`, 매일 21:00에 `bot/data/backups/`로 14일치 백업.
 
 ## 아직 확인 안 된 것 (실전 전에 꼭)

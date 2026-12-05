@@ -37,13 +37,13 @@ risk:
   max_consecutive_errors: 3
 
 telegram:
-  enabled: true
-  chat_id: 123456789           # 봇과 대화방 ID
-  allowed_user_ids: [123456789]
+  enabled: false               # 쓸 때 true + 아래 두 값 + docker-compose.yml 의 telegram 줄
+  chat_id: 0                   # 봇과 대화방 ID
+  allowed_user_ids: []
 
 firebase:
   enabled: true
-  project_id: coinbot-xxxxx    # Firebase 프로젝트 ID
+  project_id: coinbot-fe104    # Firebase 프로젝트 ID
 
 backtest:
   enabled: true

@@ -2,6 +2,7 @@
 
   --check     설정과 비밀값만 검사하고 끝냄 (배포 전 확인용)
   --backtest  백테스트만 한 번 돌려 결과를 출력하고 끝냄 (업비트 공개 시세만 사용)
+  --resume    실전 주문 중지를 풀고 끝냄 (텔레그램 /resume 대신). 봇이 돌고 있어도 10초 안에 반영
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ def main() -> int:
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--check", action="store_true")
     g.add_argument("--backtest", action="store_true")
+    g.add_argument("--resume", action="store_true")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -50,6 +52,9 @@ def main() -> int:
         print(f"{'보유만':<8} 수익률 {bh['returnPct']:+7.2f}%  최대낙폭 {bh['mddPct']:7.2f}%")
         return 0
 
+    if args.resume:
+        return resume(cfg)
+
     secrets = load_secrets(live=cfg.live_enabled, telegram=cfg.telegram.enabled, firebase=cfg.firebase.enabled)
     if args.check:
         print(json.dumps({
@@ -69,6 +74,31 @@ def main() -> int:
         log.exception("bot_fatal")
         return 1
     return 0
+
+
+def resume(cfg) -> int:
+    """원장의 중지 표시를 지운다. 돌고 있는 봇은 주문 전마다 원장을 읽으므로 따로 재시작할 필요가 없다."""
+    from .clock import Clock
+    from .ledger.db import Ledger
+    from .risk.guard import KV_HALT
+
+    kill = cfg.ops.data_dir / "KILL"
+    if kill.exists():
+        print(f"킬 파일({kill})이 있어 재개할 수 없습니다. 원인을 확인하고 파일을 지운 뒤 다시 실행하세요.")
+        return 1
+    ledger = Ledger(cfg.ops.data_dir / "ledger.db", Clock(cfg.ops.timezone))
+    try:
+        raw = ledger.kv_get(KV_HALT)
+        if not raw:
+            print("실전 주문은 이미 켜져 있습니다.")
+            return 0
+        print(f"멈춘 이유: {json.loads(raw).get('reason')}")
+        ledger.kv_delete(KV_HALT)
+        ledger.event("resume", source="cli")
+        print("실전 주문을 재개했습니다. 앱 상태는 30초 안에 바뀝니다.")
+        return 0
+    finally:
+        ledger.close()
 
 
 if __name__ == "__main__":

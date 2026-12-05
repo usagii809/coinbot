@@ -47,7 +47,7 @@ export function SummaryCard({ mode, status, strategies, now }: { mode: Mode; sta
       {status?.halted && (
         <div className="mt-3 p-3 rounded-2xl bg-c-up/10 text-c-up text-[13px] font-semibold leading-relaxed">
           실전 주문이 멈춰 있어요{status.halt?.auto ? " (자동)" : ""}: {status.halt?.reason}
-          <div className="text-xs font-medium opacity-80 mt-0.5">재개는 텔레그램에서 /resume</div>
+          <div className="text-xs font-medium opacity-80 mt-0.5">재개: 서버에서 docker compose run --rm bot --resume (또는 텔레그램 /resume)</div>
         </div>
       )}
       {status && (

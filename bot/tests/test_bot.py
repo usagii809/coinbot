@@ -55,3 +55,23 @@ async def test_bot_tick_publish_and_app_pause(tmp_path, clock, notifier):
     await bot.upbit.aclose()
     await bot.binance.aclose()
     bot.ledger.close()
+
+
+def test_cli_resume_clears_halt(tmp_path, capsys):
+    import json as _json
+
+    from btcbot.__main__ import resume
+    from btcbot.clock import Clock
+    from btcbot.ledger.db import Ledger
+
+    cfg = base_cfg(ops={"data_dir": str(tmp_path)})
+    led = Ledger(tmp_path / "ledger.db", Clock())
+    led.kv_set("halt", _json.dumps({"reason": "앱에서 긴급 중지"}))
+    led.close()
+    assert resume(cfg) == 0
+    assert "재개했습니다" in capsys.readouterr().out
+    led = Ledger(tmp_path / "ledger.db", Clock())
+    assert led.kv_get("halt") is None
+    led.close()
+    (tmp_path / "KILL").write_text("x")
+    assert resume(cfg) == 1

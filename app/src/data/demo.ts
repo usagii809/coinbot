@@ -40,7 +40,7 @@ function book(id: string, mode: "paper" | "live", alloc: number, nav: number, bt
 export function demoDocs(): Record<string, unknown> {
   const now = Date.now();
   const status: BotStatus = {
-    version: "0.1.1", updatedAt: ts(now - 8_000), startedAt: ts(now - 3 * 864e5), lastTickAt: ts(now - 4_000),
+    version: "0.1.2", updatedAt: ts(now - 8_000), startedAt: ts(now - 3 * 864e5), lastTickAt: ts(now - 4_000),
     liveEnabled: true, hasUpbitKeys: true, halted: false, halt: null, price: PRICE, priceSource: "ws", priceAgeSec: 1.2,
     candlesUpdatedAt: ts(now - 30_000), strategies: ["breakout", "trend", "grid"]
   };
