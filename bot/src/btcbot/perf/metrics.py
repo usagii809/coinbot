@@ -69,12 +69,15 @@ WINDOWS = (("d1", timedelta(days=1)), ("w1", timedelta(days=7)), ("m1", timedelt
            ("m3", timedelta(days=91)), ("m6", timedelta(days=182)), ("y1", timedelta(days=365)))
 
 
-def window_stats(points: Sequence[tuple[datetime, Decimal, Decimal]], now_nav: Decimal, now: datetime) -> dict[str, dict]:
+def window_stats(points: Sequence[tuple[datetime, Decimal, Decimal]], now_nav: Decimal, now: datetime,
+                 prices: Sequence[tuple[datetime, float]] | None = None, now_price: float | None = None) -> dict[str, dict]:
     """최근 1일 · 1주 · 1달 · 3개월 · 6개월 · 1년 수익률(%)과 수익금(원).
 
     수익금 = 기간 시작 평가금 × 기준가 변화율 (중간에 넣거나 뺀 돈은 수익으로 치지 않음).
     장부가 기간보다 젊으면 첫 기록부터 계산하고 full=False, since=첫 기록 시각.
+    holdPct = 같은 시작 시점부터 BTC를 그냥 들고 있었을 때 수익률 (prices를 주면).
     """
+    price_at = dict(prices or [])
     out: dict[str, dict] = {}
     if not points:
         return out
@@ -93,5 +96,7 @@ def window_stats(points: Sequence[tuple[datetime, Decimal, Decimal]], now_nav: D
         ts0, nav0, eq0 = base
         pct = float((now_nav / nav0 - 1) * 100) if nav0 else None
         krw = float(eq0 * (now_nav / nav0 - 1)) if nav0 else None
-        out[key] = {"pct": pct, "krw": krw, "full": full, "since": None if full else first_ts.isoformat()}
+        p0 = price_at.get(ts0)
+        hold = (now_price / p0 - 1) * 100 if p0 and now_price else None
+        out[key] = {"pct": pct, "krw": krw, "full": full, "since": None if full else first_ts.isoformat(), "holdPct": hold}
     return out

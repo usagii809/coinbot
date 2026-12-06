@@ -380,6 +380,11 @@ class Ledger:
             (book_id, to_iso(ts), str(nav), str(equity), str(price)),
         )
 
+    def price_points(self, book_id: str) -> list[tuple[datetime, float]]:
+        """장부 기록 시점의 BTC 가격 (같은 기간 '사서 보유만'과 비교용)."""
+        rows = self._conn.execute("SELECT ts, price FROM equity_points WHERE book_id = ? ORDER BY ts", (book_id,))
+        return [(datetime.fromisoformat(r["ts"]), float(r["price"])) for r in rows if r["price"]]
+
     def equity_points(self, book_id: str, since: datetime | None = None) -> list[tuple[datetime, Decimal, Decimal]]:
         if since is None:
             rows = self._conn.execute("SELECT ts, nav, equity FROM equity_points WHERE book_id = ? ORDER BY ts", (book_id,))

@@ -149,7 +149,10 @@ def test_window_stats_amounts_and_partial():
     assert w["d1"]["full"] and math.isclose(w["d1"]["pct"], (1.39 / 1.38 - 1) * 100)
     assert math.isclose(w["d1"]["krw"], 10_000, rel_tol=1e-6)
     assert w["m1"]["full"] and not w["m3"]["full"] and w["m3"]["since"].startswith("2026-01-01")
-    assert math.isclose(w["y1"]["pct"], 39.0)
+    assert math.isclose(w["y1"]["pct"], 39.0) and w["y1"]["holdPct"] is None
+    prices = [(t, 100.0 + i) for i, (t, _, _) in enumerate(pts)]
+    w2 = window_stats(pts, Decimal("1.39"), now, prices, 139.0)
+    assert math.isclose(w2["y1"]["holdPct"], 39.0) and math.isclose(w2["d1"]["holdPct"], (139 / 138 - 1) * 100)
 
 
 def test_regime_and_bootstrap_helpers():

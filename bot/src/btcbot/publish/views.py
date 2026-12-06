@@ -41,7 +41,7 @@ def book_view(ledger: Ledger, book: Book, price: float, clock: Clock, live_activ
     pts3 = ledger.equity_points(book.id)
     pts = [(t, n) for t, n, _ in pts3]
     rets = period_returns(pts, nav, clock.now_utc(), clock.local_day_start_utc())
-    windows = window_stats(pts3, nav, clock.now_utc())
+    windows = window_stats(pts3, nav, clock.now_utc(), ledger.price_points(book.id), price)
     navs = [n for _, n in pts] + [nav]
     sells, wins = ledger.sell_stats(book.id)
     unreal = (book.btc * p - book.cost) if book.btc > 0 else Decimal("0")
