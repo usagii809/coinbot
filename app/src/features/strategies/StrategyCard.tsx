@@ -7,6 +7,8 @@ import { TriggerBar } from "./TriggerBar";
 
 const STATE_TONE: Record<string, "blue" | "red" | "amber" | "gray"> = {
   보유: "red",
+  "전부 보유": "red",
+  "절반 보유": "red",
   대기: "gray",
   "손절 후 대기": "amber",
   "필터로 쉼": "amber",
@@ -14,7 +16,7 @@ const STATE_TONE: Record<string, "blue" | "red" | "amber" | "gray"> = {
   "데이터 대기": "gray"
 };
 
-export function StrategyCard({ s, mode, onOpen }: { s: StrategyDoc; mode: Mode; onOpen: () => void }) {
+export function StrategyCard({ s, mode, onOpen, main = false }: { s: StrategyDoc; mode: Mode; onOpen: () => void; main?: boolean }) {
   const b = bookOf(s, mode);
   const sig = s.signal;
   return (
@@ -23,6 +25,7 @@ export function StrategyCard({ s, mode, onOpen }: { s: StrategyDoc; mode: Mode; 
         <div className="flex items-center gap-2">
           <h3 className="text-[16px] font-bold">{s.name}</h3>
           {sig && b && <Pill tone={STATE_TONE[sig.state] ?? "gray"}>{sig.state}</Pill>}
+          {main ? <Pill tone="blue">메인</Pill> : <span className="text-[11px] font-semibold text-c-muted">비교용</span>}
         </div>
         <span className="text-c-muted text-lg leading-none">›</span>
       </div>

@@ -1,6 +1,7 @@
 // 전략 상세: 구간별 수익률 · 수익 곡선 · 지금 보고 있는 지표 · 장부 · 매매 내역
 import { useState } from "react";
 import { useDoc } from "../../data/hooks";
+import { WINDOWS } from "../../lib/periods";
 import { bookOf, pickSeries, RANGES, seriesReturn, type Range } from "../../lib/calc";
 import { btc, indicatorValue, krw, pct, shortTime, tone } from "../../lib/format";
 import type { EquityDoc, Mode, StrategyDoc, TradeDoc } from "../../lib/types";
@@ -35,14 +36,21 @@ export function StrategySheet({ s, mode, trades, now, onClose }: { s: StrategyDo
             <div className={`num text-sm font-bold ${tone(b.equity - b.allocation)}`}>
               {krw(b.equity - b.allocation, { sign: true })} ({pct(b.returns.all)})
             </div>
-            <div className="grid grid-cols-4 gap-1.5 mt-4">
-              {([["오늘", b.returns.today], ["1주", b.returns.w1], ["1달", b.returns.m1], ["전체", b.returns.all]] as const).map(([l, v]) => (
-                <div key={l} className="bg-c-bg rounded-xl py-2 text-center">
-                  <div className="text-[11px] font-semibold text-c-muted">{l}</div>
-                  <div className={`num text-[13px] font-bold ${tone(v)}`}>{pct(v)}</div>
-                </div>
-              ))}
+            <div className="grid grid-cols-3 gap-1.5 mt-4">
+              {WINDOWS.map((w) => {
+                const ws = b.windows?.[w.key];
+                return (
+                  <div key={w.key} className="bg-c-bg rounded-xl py-2 text-center">
+                    <div className="text-[11px] font-semibold text-c-muted">{w.label}{ws && !ws.full ? <span className="text-c-amber">*</span> : null}</div>
+                    <div className={`num text-[13px] font-bold ${tone(ws?.pct)}`}>{pct(ws?.pct)}</div>
+                    <div className={`num text-[10px] font-semibold ${tone(ws?.krw)}`}>{krw(ws?.krw, { sign: true })}</div>
+                  </div>
+                );
+              })}
             </div>
+            {WINDOWS.some((w) => b.windows?.[w.key] && !b.windows[w.key]?.full) && (
+              <p className="text-[10px] text-c-muted mt-1.5">* 기록이 기간보다 짧아서 첫 기록부터 계산했어요</p>
+            )}
           </Card>
 
           <Card>

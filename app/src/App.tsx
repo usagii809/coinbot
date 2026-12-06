@@ -1,21 +1,27 @@
-// 화면 조립: 실전/모의 탭 → 요약 → 전략 카드 → 시장 → 백테스트 → 긴급 중지
+// 화면 조립: 실전/모의 탭 → 요약 → 기간별 수익 → 투입 단계 → 전략 카드 → 국면 · 전망 → 시장 → 백테스트 → 긴급 중지
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { useEffect, useMemo, useState } from "react";
 import { isDemo, useCollection, useDoc, useNow, useRecentTrades } from "./data/hooks";
 import { BacktestCard } from "./features/backtest/BacktestCard";
 import { LoginView } from "./features/auth/LoginView";
 import { PauseButton } from "./features/control/PauseButton";
+import { PeriodCard } from "./features/home/PeriodCard";
 import { SummaryCard } from "./features/home/SummaryCard";
+import { OutlookCard } from "./features/insights/OutlookCard";
+import { RegimeCard } from "./features/insights/RegimeCard";
+import { StageCard } from "./features/insights/StageCard";
 import { MarketCard } from "./features/market/MarketCard";
 import { StrategyCard } from "./features/strategies/StrategyCard";
 import { StrategySheet } from "./features/strategies/StrategySheet";
+import { bookOf } from "./lib/calc";
 import { auth } from "./lib/firebase";
 import { getTheme, setTheme, type ThemePref } from "./lib/theme";
 import type { BacktestDoc, BotStatus, MarketDoc, Mode, StrategyDoc, TradeDoc } from "./lib/types";
 import { APP_SHA, APP_VERSION } from "./lib/version";
 import { Segmented } from "./ui/parts";
 
-const ORDER = ["breakout", "trend", "grid"];
+// 맨 앞이 메인 전략. 나머지는 비교용 모의 장부
+const ORDER = ["combo", "trend4h", "channel", "ma", "breakout"];
 
 function Dashboard({ uid }: { uid: string }) {
   const now = useNow();
@@ -35,6 +41,10 @@ function Dashboard({ uid }: { uid: string }) {
     [strategies.data]
   );
   const opened = list.find((s) => s.id === open) ?? null;
+  const main = list.find((s) => s.id === ORDER[0]) ?? list[0] ?? null;
+  const mainBook = main ? bookOf(main, mode) : null;
+  // 모의 탭 요약은 메인 전략만 (비교용 장부까지 더하면 '넣은 돈'이 부풀어 보여요)
+  const summaryList = mode === "paper" && main ? [main] : list;
   const error = status.error || strategies.error;
 
   return (
@@ -56,12 +66,18 @@ function Dashboard({ uid }: { uid: string }) {
 
       {error && <div className="p-3.5 rounded-2xl bg-c-up/10 text-c-up text-sm font-medium">{error}</div>}
 
-      <SummaryCard mode={mode} status={status.data} strategies={list} now={now} />
+      <SummaryCard mode={mode} status={status.data} strategies={summaryList} now={now} />
+      <PeriodCard main={main} mode={mode} bt={backtest.data} now={now} />
+      <StageCard stage={status.data?.stage} />
 
-      {list.map((s) => <StrategyCard key={s.id} s={s} mode={mode} onOpen={() => setOpen(s.id)} />)}
+      <h2 className="text-[13px] font-bold text-c-muted px-1 pt-2">전략</h2>
+      {list.map((s) => <StrategyCard key={s.id} s={s} mode={mode} main={s.id === main?.id} onOpen={() => setOpen(s.id)} />)}
 
+      <h2 className="text-[13px] font-bold text-c-muted px-1 pt-2">투자 참고</h2>
+      <RegimeCard ins={backtest.data?.insights} m={market.data} mainName={main?.name ?? "종합"} />
+      <OutlookCard ins={backtest.data?.insights} base={mainBook?.equity ?? 1_000_000} mainName={main?.name ?? "종합"} />
       <MarketCard m={market.data} now={now} />
-      <BacktestCard bt={backtest.data} now={now} />
+      <BacktestCard bt={backtest.data} now={now} order={ORDER} />
       <PauseButton status={status.data} uid={uid} />
 
       <footer className="text-center text-[11px] text-c-muted pt-2 pb-4 num">
