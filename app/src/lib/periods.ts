@@ -27,6 +27,52 @@ export interface PeriodCell {
   btPct: number | null;
   /** 백테스트 수익률을 지금 평가금에 적용한 금액 */
   btKrw: number | null;
+  /** 같은 시작 시점부터 그냥 들고 있었을 때 (실제 시세) */
+  holdPct: number | null;
+  /** 같은 기간 백테스트의 '사서 보유만' */
+  btHoldPct: number | null;
+}
+
+/** 위에 크게 보일 긴 기간 → 아래 작은 짧은 기간 */
+export const LONG_KEYS: WindowKey[] = ["y1", "m6", "m3"];
+export const SHORT_KEYS: WindowKey[] = ["m1", "w1", "d1"];
+
+export interface CompareRow {
+  id: string;
+  name: string;
+  actual: number | null;
+  actualFull: boolean;
+  bt: number | null;
+  main: boolean;
+  hold: boolean;
+}
+
+/** 한 기간에서 전략들 · 보유만을 실제(장부)와 백테스트로 나란히 */
+export function compareRows(
+  strategies: { id: string; name: string; books: { paper: BookView | null; live: BookView | null } }[],
+  mode: "paper" | "live",
+  bt: BacktestDoc | null,
+  key: WindowKey,
+  mainId: string
+): CompareRow[] {
+  const rows: CompareRow[] = strategies.map((s) => {
+    const ws = s.books?.[mode]?.windows?.[key];
+    return {
+      id: s.id,
+      name: s.name,
+      actual: ws?.pct ?? null,
+      actualFull: ws?.full ?? false,
+      bt: bt?.results.find((r) => r.id === s.id)?.recent?.[key] ?? null,
+      main: s.id === mainId,
+      hold: false
+    };
+  });
+  const mainWs = strategies.find((s) => s.id === mainId)?.books?.[mode]?.windows?.[key];
+  rows.push({
+    id: "hold", name: "사서 보유만", actual: mainWs?.holdPct ?? null, actualFull: mainWs?.full ?? false,
+    bt: bt?.buyHold?.recent?.[key] ?? null, main: false, hold: true
+  });
+  return rows;
 }
 
 /** 장부의 실제 기록과 백테스트를 기간별로 나란히 */
@@ -46,7 +92,9 @@ export function periodCells(book: BookView | null, bt: BacktestDoc | null, strat
       coveredDays: since != null ? Math.max(0, (now - since) / 864e5) : null,
       btPct,
       // 기간 시작 금액 = 지금 금액 / (1 + 수익률)
-      btKrw: btPct == null ? null : (base / (1 + btPct / 100)) * (btPct / 100)
+      btKrw: btPct == null ? null : (base / (1 + btPct / 100)) * (btPct / 100),
+      holdPct: ws?.holdPct ?? null,
+      btHoldPct: bt?.buyHold?.recent?.[w.key] ?? null
     };
   });
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coveredLabel, periodCells } from "./periods";
+import { compareRows, coveredLabel, periodCells } from "./periods";
 import type { BacktestDoc, BookView } from "./types";
 
 const now = Date.parse("2026-12-06T00:00:00Z");
@@ -32,5 +32,18 @@ describe("periodCells", () => {
   it("기록 기간 표시", () => {
     expect(coveredLabel(0.25)).toBe("6시간");
     expect(coveredLabel(12.7)).toBe("12일");
+  });
+});
+
+describe("compareRows", () => {
+  it("전략들 + 보유만을 실제 · 백테스트로", () => {
+    const mk = (id: string, pct: number, hold: number | null) => ({
+      id, name: id, books: { paper: { windows: { y1: { pct, krw: 0, full: true, since: null, holdPct: hold } } } as unknown as BookView, live: null }
+    });
+    const bt = { results: [{ id: "combo", recent: { y1: 5 } }], buyHold: { recent: { y1: -20 } } } as unknown as BacktestDoc;
+    const rows = compareRows([mk("combo", 3, -10), mk("ma", -1, -10)], "paper", bt, "y1", "combo");
+    expect(rows.map((r) => r.id)).toEqual(["combo", "ma", "hold"]);
+    expect(rows[0]).toMatchObject({ actual: 3, bt: 5, main: true });
+    expect(rows[2]).toMatchObject({ actual: -10, bt: -20, hold: true });
   });
 });

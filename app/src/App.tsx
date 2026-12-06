@@ -67,7 +67,7 @@ function Dashboard({ uid }: { uid: string }) {
       {error && <div className="p-3.5 rounded-2xl bg-c-up/10 text-c-up text-sm font-medium">{error}</div>}
 
       <SummaryCard mode={mode} status={status.data} strategies={summaryList} now={now} />
-      <PeriodCard main={main} mode={mode} bt={backtest.data} now={now} />
+      <PeriodCard list={list} main={main} mode={mode} bt={backtest.data} now={now} />
       <StageCard stage={status.data?.stage} />
 
       <h2 className="text-[13px] font-bold text-c-muted px-1 pt-2">전략</h2>

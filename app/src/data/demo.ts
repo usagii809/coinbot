@@ -45,7 +45,7 @@ function windows(base: number, pcts: [number, number, number, number, number, nu
   return Object.fromEntries(keys.map((k, i) => {
     const full = span[i] <= days;
     const p = full ? pcts[i] : allPct;  // 기록이 짧으면 첫 기록부터 = 전체 수익률
-    return [k, { pct: p, krw: (base / (1 + p / 100)) * (p / 100), full, since: full ? null : since }];
+    return [k, { pct: p, krw: (base / (1 + p / 100)) * (p / 100), full, since: full ? null : since, holdPct: full ? [0.84, -2.1][i] ?? -4.6 : -4.6 }];
   }));
 }
 
@@ -60,7 +60,7 @@ function strat(id: string, name: string, description: string, params: StrategyDo
 export function demoDocs(): Record<string, unknown> {
   const now = Date.now();
   const status: BotStatus = {
-    version: "0.2.9", updatedAt: ts(now - 8_000), startedAt: ts(now - 3 * 864e5), lastTickAt: ts(now - 4_000),
+    version: "0.2.10", updatedAt: ts(now - 8_000), startedAt: ts(now - 3 * 864e5), lastTickAt: ts(now - 4_000),
     liveEnabled: false, hasUpbitKeys: false, halted: false, halt: null, price: PRICE, priceSource: "ws", priceAgeSec: 1.2,
     candlesUpdatedAt: ts(now - 30_000), strategies: ["combo", "trend4h", "channel", "ma", "breakout"],
     stage: { step: 1, title: "모의 운영", main: "combo", paperDays: 19, paperTargetDays: 28, liveDays: 0, liveTargetDays: 91, liveKrw: 0, autoHalts28d: 0 }
