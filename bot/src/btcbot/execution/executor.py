@@ -54,7 +54,7 @@ RECONCILE_WAIT_SECONDS = 3.0
 FINAL_STATES = {"done", "cancel"}
 REJECT_NOTIFY_SECONDS = 30 * 60
 
-STRATEGY_NAMES = {"breakout": "변동성 돌파", "trend": "추세 추종", "grid": "그리드"}
+STRATEGY_NAMES = {"combo": "종합", "trend4h": "추세 4시간봉", "channel": "돌파 채널", "ma": "50일 평균", "breakout": "변동성 돌파"}
 
 
 @dataclass(frozen=True)

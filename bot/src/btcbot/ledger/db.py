@@ -201,6 +201,12 @@ class Ledger:
     def kv_set_json(self, k: str, v: dict[str, Any]) -> None:
         self.kv_set(k, json.dumps(v, ensure_ascii=False, default=str))
 
+    def count_events(self, kind: str, since: datetime, auto_only: bool = False) -> int:
+        rows = self._conn.execute("SELECT data FROM events WHERE kind = ? AND ts >= ?", (kind, to_iso(since))).fetchall()
+        if not auto_only:
+            return len(rows)
+        return sum(1 for r in rows if json.loads(r["data"]).get("auto"))
+
     def event(self, kind: str, **data: Any) -> None:
         self._conn.execute(
             "INSERT INTO events(ts, kind, data) VALUES (?, ?, ?)",

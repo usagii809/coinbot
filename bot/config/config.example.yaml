@@ -5,13 +5,13 @@
 live_enabled: false
 
 strategies:
-  breakout:              # 변동성 돌파
+  # 메인 전략. 실전에 돈을 넣는다면 여기만 (최소 20,000원: 절반씩 나눠 사도 5,000원 이상이 되게)
+  combo:                 # 종합 = 추세 4시간봉 절반 + 돌파 채널 절반 (아래 trend4h · channel 값을 그대로 씀)
     enabled: true
     paper_krw: 1000000   # 모의 장부 금액 (가상 돈)
     live_krw: 0          # 실전 장부 금액. 0이면 실전 안 함
-    k: 0.5
-    ma_filter_days: 5
-  trend:                 # 추세 추종
+  # 아래는 비교용. 종합이 왜 그렇게 움직였는지 같이 보려고 모의로만 돌려요
+  trend4h:               # 추세 4시간봉: 손절은 4시간봉 종가로만, 100일 필터는 하루 한 번
     enabled: true
     paper_krw: 1000000
     live_krw: 0
@@ -19,14 +19,24 @@ strategies:
     ema_slow: 60
     atr_period: 14
     atr_mult: 3.0
-  grid:                  # 그리드
+    regime_days: 100
+  channel:               # 돌파 채널: 20일 최고가 넘으면 사고 10일 최저가 깨면 팖
     enabled: true
     paper_krw: 1000000
-    live_krw: 0          # 넣는다면 levels × 5,000원 이상 (기본 5칸 → 2만5천원 이상)
-    ma_days: 20
-    width_pct: 10
-    levels: 5
-    break_pct: 3
+    live_krw: 0
+    entry_days: 20
+    exit_days: 10
+  ma:                    # 50일 평균: 어제 종가가 평균 위면 보유
+    enabled: true
+    paper_krw: 1000000
+    live_krw: 0
+    days: 50
+  breakout:              # 변동성 돌파 (연구에서 성적이 낮아 비교용으로만)
+    enabled: true
+    paper_krw: 1000000
+    live_krw: 0
+    k: 0.7
+    ma_filter_days: 5
 
 risk:
   max_total_live_krw: 300000   # 실전 금액 합계 상한
@@ -47,7 +57,7 @@ firebase:
 
 backtest:
   enabled: true
-  days: 180
+  days: 0                      # 0이면 업비트에 있는 전체 기간
   run_at: "09:10"
 
 ops:

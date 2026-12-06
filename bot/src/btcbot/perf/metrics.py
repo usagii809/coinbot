@@ -63,3 +63,35 @@ def downsample_hourly(points: Sequence[tuple[datetime, Decimal, Decimal]]) -> li
         else:
             out.append(p)
     return out
+
+
+WINDOWS = (("d1", timedelta(days=1)), ("w1", timedelta(days=7)), ("m1", timedelta(days=30)),
+           ("m3", timedelta(days=91)), ("m6", timedelta(days=182)), ("y1", timedelta(days=365)))
+
+
+def window_stats(points: Sequence[tuple[datetime, Decimal, Decimal]], now_nav: Decimal, now: datetime) -> dict[str, dict]:
+    """최근 1일 · 1주 · 1달 · 3개월 · 6개월 · 1년 수익률(%)과 수익금(원).
+
+    수익금 = 기간 시작 평가금 × 기준가 변화율 (중간에 넣거나 뺀 돈은 수익으로 치지 않음).
+    장부가 기간보다 젊으면 첫 기록부터 계산하고 full=False, since=첫 기록 시각.
+    """
+    out: dict[str, dict] = {}
+    if not points:
+        return out
+    first_ts = points[0][0]
+    for key, span in WINDOWS:
+        at = now - span
+        base = None
+        for ts, nav, eq in points:
+            if ts <= at:
+                base = (ts, nav, eq)
+            else:
+                break
+        full = base is not None
+        if base is None:
+            base = points[0]
+        ts0, nav0, eq0 = base
+        pct = float((now_nav / nav0 - 1) * 100) if nav0 else None
+        krw = float(eq0 * (now_nav / nav0 - 1)) if nav0 else None
+        out[key] = {"pct": pct, "krw": krw, "full": full, "since": None if full else first_ts.isoformat()}
+    return out

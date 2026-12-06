@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -66,11 +66,33 @@ def aggregate_daily(hourly: list[Candle]) -> list[Candle]:
     return days
 
 
+def bar_start(ts: datetime, hours: int) -> datetime:
+    """ts가 속한 N시간봉의 시작 (UTC 0시 기준: 4시간봉이면 00 · 04 · 08 · 12 · 16 · 20시)."""
+    u = ts.astimezone(timezone.utc)
+    return u.replace(hour=u.hour - u.hour % hours, minute=0, second=0, microsecond=0)
+
+
+def aggregate_bars(hourly: list[Candle], hours: int, now: datetime | None = None) -> list[Candle]:
+    """1시간봉을 N시간봉으로 묶는다. now를 주면 아직 안 끝난 마지막 봉은 뺀다."""
+    out: list[Candle] = []
+    for c in hourly:
+        s = bar_start(c.ts, hours)
+        if out and out[-1].ts == s:
+            b = out[-1]
+            out[-1] = Candle(s, b.open, max(b.high, c.high), min(b.low, c.low), c.close, b.volume + c.volume)
+        else:
+            out.append(Candle(s, c.open, c.high, c.low, c.close, c.volume))
+    if now is not None:
+        out = [b for b in out if b.ts + timedelta(hours=hours) <= now]
+    return out
+
+
 @dataclass(frozen=True)
 class MarketData:
     """전략이 판단할 때 보는 데이터 한 묶음.
 
     hourly: 완성된 1시간봉만 (진행 중인 봉 제외)
+    bars4h: 완성된 4시간봉만
     daily: 일봉. 마지막 원소는 진행 중인 오늘 세션 (시가는 확정, 고가·저가·종가는 지금까지)
     price: 지금 가격
     """
@@ -79,3 +101,9 @@ class MarketData:
     price: float
     hourly: list[Candle]
     daily: list[Candle]
+    bars4h: list[Candle] = field(default_factory=list)  # 완성된 4시간봉만
+
+    @property
+    def completed_days(self) -> list[Candle]:
+        """어제까지 확정된 일봉 (오늘 진행 중인 세션 제외)."""
+        return self.daily[:-1]

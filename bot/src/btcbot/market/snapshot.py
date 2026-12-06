@@ -26,6 +26,7 @@ async def build_market_snapshot(*, upbit: UpbitClient, binance: BinancePublic | 
     out: dict[str, Any] = {
         "price": None, "change24hPct": None, "high24h": None, "low24h": None,
         "kimpPct": None, "usdtKrw": None, "binanceUsd": None, "fundingPct": None, "rsi14h": None,
+        "ma20": None, "ma50": None, "ma100": None, "rsi14d": None,
     }
     try:
         rows = {r["market"]: r for r in await upbit.get_ticker([market, usdt_market])}
@@ -50,4 +51,8 @@ async def build_market_snapshot(*, upbit: UpbitClient, binance: BinancePublic | 
 
     closes = [c.close for c in candles.hourly]
     out["rsi14h"] = rsi(closes, 14) if len(closes) > 15 else None
+    days = [d.close for d in candles.daily[:-1]]  # 어제까지 확정
+    for n in (20, 50, 100):
+        out[f"ma{n}"] = sum(days[-n:]) / n if len(days) >= n else None
+    out["rsi14d"] = rsi(days, 14) if len(days) > 15 else None
     return out

@@ -36,6 +36,8 @@ class DocStore(Protocol):
 
     async def get(self, path: str) -> dict[str, Any] | None: ...
 
+    async def delete(self, path: str) -> None: ...
+
 
 class MemoryStore:
     """테스트 · Firebase를 끈 경우."""
@@ -54,6 +56,9 @@ class MemoryStore:
 
     async def get(self, path: str) -> dict[str, Any] | None:
         return self.docs.get(path)
+
+    async def delete(self, path: str) -> None:
+        self.docs.pop(path, None)
 
 
 class FirestoreStore:
@@ -78,3 +83,9 @@ class FirestoreStore:
         except Exception as e:  # noqa: BLE001
             log.warning("firestore_read_failed", path=path, error=f"{type(e).__name__}: {e}")
             return None
+
+    async def delete(self, path: str) -> None:
+        try:
+            await asyncio.to_thread(self._db.document(path).delete)
+        except Exception as e:  # noqa: BLE001
+            log.warning("firestore_delete_failed", path=path, error=f"{type(e).__name__}: {e}")

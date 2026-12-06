@@ -105,6 +105,11 @@ class Bot:
         )
         self.started_at = self.clock.now_utc()
         self.last_tick_at: datetime | None = None
+        self.active_ids = {st.id for st in self.strategies}
+
+    def active_books(self):
+        """설정에서 켜진 전략의 장부만 (예전 버전의 전략 장부는 원장에 남아 있어도 앱 · 보고에서 뺀다)."""
+        return [b for b in self.ledger.books() if b.strategy in self.active_ids]
 
     # ------------------------------------------------------------------ 실행
     async def run(self) -> None:
@@ -119,9 +124,10 @@ class Bot:
         self.engine.ensure_books()
         await self._sample_equity()  # 새 장부의 첫 점
         await self.executor.reconcile_open_orders()
+        await self._cleanup_old_docs()
         await self.notifier.send(
             f"봇 시작 v{__version__} · 실전 {'켜짐' if self.cfg.live_enabled else '꺼짐'}\n"
-            + "\n".join(f"- {book_label(b.id)} {b.allocation:,.0f}원" for b in self.ledger.books())
+            + "\n".join(f"- {book_label(b.id)} {b.allocation:,.0f}원" for b in self.active_books())
         )
 
         tasks = [
@@ -219,12 +225,21 @@ class Bot:
             return
         ts = self.clock.now_utc().replace(second=0, microsecond=0)
         ts = ts - timedelta(minutes=ts.minute % 5)
-        for b in self.ledger.books():
+        for b in self.active_books():
             self.ledger.add_equity_point(b.id, ts, b.nav(price), b.equity(price), price)
+
+    async def _cleanup_old_docs(self) -> None:
+        """예전 버전 전략(그리드 등)의 앱 문서를 지운다. 원장 기록은 그대로 둔다."""
+        old = {b.strategy for b in self.ledger.books()} - self.active_ids
+        for sid in old:
+            await self.store.delete(f"strategies/{sid}")
+            for mode in ("paper", "live"):
+                await self.store.delete(f"equity/{sid}_{mode}")
+            log.info("old_strategy_docs_removed", strategy=sid)
 
     async def _sample_and_publish_equity(self) -> None:
         await self._sample_equity()
-        for b in self.ledger.books():
+        for b in self.active_books():
             sid, mode = b.id.split(":")
             await self.store.set(f"equity/{sid}_{mode}", equity_doc(self.ledger, b.id, self.clock))
 
@@ -258,7 +273,30 @@ class Bot:
             "priceAgeSec": self.state.age_seconds(),
             "candlesUpdatedAt": self.candles.updated_at,
             "strategies": [s.id for s in self.strategies],
+            "stage": self._stage(),
         })
+
+    def _stage(self) -> dict:
+        """실전 투입 단계 (보고서의 계획: 모의 4주 → 실전 5만 원 3개월 → 단계적으로 늘리기)."""
+        main = "combo" if "combo" in self.active_ids else next(iter(self.active_ids), None)
+        paper = self.ledger.get_book(f"{main}:paper") if main else None
+        live = self.ledger.get_book(f"{main}:live") if main else None
+        pts = self.ledger.equity_points(f"{main}:paper") if paper else []
+        live_pts = self.ledger.equity_points(f"{main}:live") if live else []
+        now = self.clock.now_utc()
+        paper_days = (now - pts[0][0]).days if pts else 0
+        live_days = (now - live_pts[0][0]).days if live_pts else 0
+        since = now - timedelta(days=28)
+        auto_halts = self.ledger.count_events("halt", since, auto_only=True)
+        if not (self.cfg.live_enabled and live):
+            step, title = 1, "모의 운영"
+        elif live_days < 91:
+            step, title = 2, "소액 실전"
+        else:
+            step, title = 3, "단계적으로 늘리기"
+        return {"step": step, "title": title, "main": main, "paperDays": paper_days, "paperTargetDays": 28,
+                "liveDays": live_days, "liveTargetDays": 91, "liveKrw": float(live.allocation) if live else 0,
+                "autoHalts28d": auto_halts}
 
     async def _publish_strategies(self) -> None:
         price = self.state.last_price
@@ -302,7 +340,7 @@ class Bot:
         log.info("backtest_start", days=self.cfg.backtest.days)
         res = await backtest_from_upbit(self.cfg, self.upbit)
         res["ranAt"] = self.clock.now_utc()
-        await self.store.set("backtest/latest", res)
+        await self.store.set("backtest/latest", res)  # 참고 데이터(insights)도 이 문서 안에 (Firestore 규칙을 안 바꿔도 되게)
         self.ledger.kv_set("backtest_last", self.clock.now_local().date().isoformat())
         log.info("backtest_done", results=[(r["id"], round(r["returnPct"], 2)) for r in res["results"]])
 
@@ -337,7 +375,7 @@ class Bot:
         lines = [f"{title} BTC {price:,.0f}원"]
         reason = self.guard.halt_reason()
         lines.append(f"실전: {'중지 · ' + reason if reason else ('켜짐' if self.cfg.live_enabled else '꺼짐')}")
-        for b in self.ledger.books():
+        for b in self.active_books():
             sig = self.engine.signals.get(b.strategy)
             nav = b.nav(price) if price else Decimal("1")
             lines.append(f"- {book_label(b.id)}: {b.equity(price):,.0f}원 ({(nav - 1) * 100:+.2f}%) · {sig.state if sig else '-'}")

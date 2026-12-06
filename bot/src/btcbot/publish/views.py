@@ -21,7 +21,7 @@ from typing import Any
 from ..clock import Clock
 from ..config import AppConfig
 from ..ledger.db import Book, Ledger, OrderRow
-from ..perf.metrics import downsample_hourly, max_drawdown, period_returns
+from ..perf.metrics import downsample_hourly, max_drawdown, period_returns, window_stats
 from ..strategies.base import Signal, Strategy
 
 
@@ -38,8 +38,10 @@ def book_view(ledger: Ledger, book: Book, price: float, clock: Clock, live_activ
     p = Decimal(str(price))
     eq = book.equity(p)
     nav = book.nav(p)
-    pts = [(t, n) for t, n, _ in ledger.equity_points(book.id)]
+    pts3 = ledger.equity_points(book.id)
+    pts = [(t, n) for t, n, _ in pts3]
     rets = period_returns(pts, nav, clock.now_utc(), clock.local_day_start_utc())
+    windows = window_stats(pts3, nav, clock.now_utc())
     navs = [n for _, n in pts] + [nav]
     sells, wins = ledger.sell_stats(book.id)
     unreal = (book.btc * p - book.cost) if book.btc > 0 else Decimal("0")
@@ -57,6 +59,8 @@ def book_view(ledger: Ledger, book: Book, price: float, clock: Clock, live_activ
         "nav": nav,
         "exposurePct": float(book.btc * p / eq * 100) if eq > 0 else 0.0,
         "returns": rets,
+        "windows": windows,
+        "startedAt": pts3[0][0].isoformat() if pts3 else None,
         "mddPct": max_drawdown(navs),
         "trades": ledger.count_filled(book.id),
         "sells": sells,
@@ -74,6 +78,10 @@ def strategy_doc(cfg: AppConfig, strat: Strategy, sig: Signal | None, ledger: Le
         if b is not None:
             books[mode] = book_view(ledger, b, price, clock, live_active=(mode == "live" and live_enabled and sc.live_krw > 0))
     params = sc.model_dump(exclude={"enabled", "paper_krw", "live_krw"})
+    if strat.id == "combo":  # 종합은 두 하위 전략의 설정을 그대로 쓴다
+        drop = {"enabled", "paper_krw", "live_krw", "rebalance_min_pct"}
+        params.update({f"추세_{k}": v for k, v in cfg.strategies.trend4h.model_dump(exclude=drop).items()})
+        params.update({f"채널_{k}": v for k, v in cfg.strategies.channel.model_dump(exclude=drop).items()})
     return {
         "id": strat.id,
         "name": strat.name,

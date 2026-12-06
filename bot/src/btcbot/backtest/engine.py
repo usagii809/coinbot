@@ -17,13 +17,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 from ..config import UPBIT_FEE_RATE, UPBIT_MIN_ORDER_KRW, AppConfig
-from ..market.candles import Candle, MarketData, parse_upbit_candles, session_start
+from ..market.candles import Candle, MarketData, bar_start, parse_upbit_candles, session_start
+from ..perf.regime import block_bootstrap, forward_by_regime, percentile_rank, realized_vol, regime_series
 from ..perf.metrics import max_drawdown
 from ..strategies import build_strategies
 from ..strategies.base import Strategy
 from ..upbit.client import UpbitClient
 
-WARMUP_DAYS = 60
+WARMUP_DAYS = 110  # 100일 필터 + 4시간봉 지표 준비 기간
 
 
 @dataclass
@@ -89,16 +90,61 @@ def _sell(b: SimBook, v: float, fill: float, fee_r: float) -> None:
     b.wins += 1 if pnl > 0 else 0
 
 
+WINDOWS_H = {"d1": 24, "w1": 24 * 7, "m1": 24 * 30, "m3": 24 * 91, "m6": 24 * 182, "y1": 24 * 365}
+
+
+def _recent(eq: list[float]) -> dict[str, float | None]:
+    """마지막 시점 기준 최근 기간 수익률 (%)."""
+    out: dict[str, float | None] = {}
+    for k, h in WINDOWS_H.items():
+        out[k] = (eq[-1] / eq[-1 - h] - 1) * 100 if len(eq) > h and eq[-1 - h] else None
+    return out
+
+
+def _yearly(curve: list[tuple[datetime, float]]) -> dict[str, float]:
+    out: dict[str, float] = {}
+    prev = curve[0][1] if curve else None
+    last_by_year: dict[int, float] = {}
+    for t, v in curve:
+        last_by_year[t.year] = v
+    for y in sorted(last_by_year):
+        if prev:
+            out[str(y)] = (last_by_year[y] / prev - 1) * 100
+        prev = last_by_year[y]
+    return out
+
+
+def _thin(curve: list[tuple[datetime, float]], max_points: int = 800) -> list[tuple[datetime, float]]:
+    """앱에 보낼 곡선은 점이 너무 많지 않게 (Firestore 문서 1MB 한도)."""
+    if len(curve) <= max_points:
+        return curve
+    step = len(curve) / max_points
+    picked = [curve[int(i * step)] for i in range(max_points)]
+    return picked[:-1] + [curve[-1]]
+
+
+def _cagr(curve: list[tuple[datetime, float]]) -> float | None:
+    if len(curve) < 2:
+        return None
+    yrs = (curve[-1][0] - curve[0][0]).days / 365.25
+    return ((curve[-1][1] / curve[0][1]) ** (1 / yrs) - 1) * 100 if yrs > 0 else None
+
+
 def run_backtest(cfg: AppConfig, hourly: list[Candle], start: datetime, strategies: list[Strategy] | None = None) -> dict:
     strategies = strategies or build_strategies(cfg)
     slip = cfg.backtest.slippage_pct / 100
     min_pct = {sid: sc.rebalance_min_pct for sid, sc in cfg.strategy_items()}
     books = {s.id: SimBook(cash=1_000_000.0) for s in strategies}
     states: dict[str, dict] = {s.id: {} for s in strategies}
+    hourly_eq: dict[str, list[float]] = {s.id: [] for s in strategies}
     bh_first: float | None = None
     bh_curve: list[tuple[datetime, float]] = []
+    bh_hourly: list[float] = []
+    day_close: list[tuple[datetime, float]] = []  # 국면 통계용 (UTC 0시 = KST 9시 기준 종가)
 
     daily: list[Candle] = []  # 1시간봉을 받는 대로 일봉 세션에 이어 붙인다 (매번 새로 묶으면 느림)
+    bars4h: list[Candle] = []  # 완성된 4시간봉
+    cur4: Candle | None = None
     for i, c in enumerate(hourly):
         s0 = session_start(c.ts)
         if daily and daily[-1].ts == s0:
@@ -106,43 +152,34 @@ def run_backtest(cfg: AppConfig, hourly: list[Candle], start: datetime, strategi
             daily[-1] = Candle(s0, d.open, max(d.high, c.high), min(d.low, c.low), c.close, d.volume + c.volume)
         else:
             daily.append(Candle(s0, c.open, c.high, c.low, c.close, c.volume))
+        b0 = bar_start(c.ts, 4)
+        if cur4 is not None and cur4.ts == b0:
+            cur4 = Candle(b0, cur4.open, max(cur4.high, c.high), min(cur4.low, c.low), c.close, cur4.volume + c.volume)
+        else:
+            cur4 = Candle(b0, c.open, c.high, c.low, c.close, c.volume)
         now = c.ts + timedelta(hours=1)  # 이 봉이 막 끝난 시점
+        if cur4.ts + timedelta(hours=4) <= now:
+            bars4h.append(cur4)
+            cur4 = None
         if now < start:
             continue
-        md = MarketData(now=now, price=c.close, hourly=hourly[max(0, i - 299) : i + 1], daily=daily[-200:])
+        md = MarketData(now=now, price=c.close, hourly=hourly[max(0, i - 299) : i + 1], daily=daily[-200:], bars4h=bars4h[-400:])
         for s in strategies:
             sig = s.evaluate(md, states[s.id])
             b = books[s.id]
             _rebalance(b, sig.exposure, c.close, min_pct[s.id], slip)
             if b.btc > 0:
                 b.exposure_hours += 1
+            e = b.equity(c.close) / 1_000_000.0
+            hourly_eq[s.id].append(e)
             if now.hour == 0 or i == len(hourly) - 1:  # 하루 한 점 (UTC 0시 = KST 9시)
-                b.curve.append((now, b.equity(c.close) / 1_000_000.0))
+                b.curve.append((now, e))
         if bh_first is None:
             bh_first = c.close
+        bh_hourly.append(c.close / bh_first)
         if now.hour == 0 or i == len(hourly) - 1:
             bh_curve.append((now, c.close / bh_first))
-
-    def yearly(curve: list[tuple[datetime, float]]) -> dict[str, float]:
-        """연도별 수익률 (%). 그해 마지막 점 / 직전 해 마지막 점(첫해는 시작점)."""
-        out: dict[str, float] = {}
-        prev = curve[0][1] if curve else None
-        last_by_year: dict[int, float] = {}
-        for t, v in curve:
-            last_by_year[t.year] = v
-        for y in sorted(last_by_year):
-            if prev:
-                out[str(y)] = (last_by_year[y] / prev - 1) * 100
-            prev = last_by_year[y]
-        return out
-
-    def thin(curve: list[tuple[datetime, float]], max_points: int = 800) -> list[tuple[datetime, float]]:
-        """앱에 보낼 곡선은 점이 너무 많지 않게 (Firestore 문서 1MB 한도)."""
-        if len(curve) <= max_points:
-            return curve
-        step = len(curve) / max_points
-        picked = [curve[int(i * step)] for i in range(max_points)]
-        return picked[:-1] + [curve[-1]]
+            day_close.append((now, c.close))
 
     total_hours = sum(1 for c in hourly if c.ts + timedelta(hours=1) >= start) or 1
     last = hourly[-1].close if hourly else 0.0
@@ -155,28 +192,61 @@ def run_backtest(cfg: AppConfig, hourly: list[Candle], start: datetime, strategi
                 "id": sid,
                 "name": names[sid],
                 "returnPct": (b.equity(last) / 1_000_000.0 - 1) * 100,
+                "cagrPct": _cagr(b.curve),
                 "mddPct": max_drawdown(navs),
                 "trades": b.trades,
                 "winRatePct": (b.wins / b.sells * 100) if b.sells else None,
                 "feesKrw": b.fees,
                 "exposurePct": b.exposure_hours / total_hours * 100,
-                "yearly": yearly(b.curve),
-                "curve": {"t": [t.isoformat() for t, _ in thin(b.curve)], "nav": [round(v, 5) for _, v in thin(b.curve)]},
+                "yearly": _yearly(b.curve),
+                "recent": _recent(hourly_eq[sid]),
+                "curve": {"t": [t.isoformat() for t, _ in _thin(b.curve)], "nav": [round(v, 5) for _, v in _thin(b.curve)]},
             }
         )
     bh_navs = [v for _, v in bh_curve]
+
+    # ---- 참고 데이터: 전망 범위 · 국면별 과거 성적 · 변동성 · 고점 대비
+    insights: dict = {}
+    closes = [v for _, v in day_close]
+    if len(closes) > 130:
+        reg = regime_series(closes)
+        vols = realized_vol(closes)
+        main = next((b for sid, b in books.items() if sid == "combo"), next(iter(books.values())))
+        main_navs = [v for _, v in main.curve][: len(closes)]
+        main_ret = [main_navs[i] / main_navs[i - 1] - 1 for i in range(1, len(main_navs))]
+        bh_ret = [closes[i] / closes[i - 1] - 1 for i in range(1, len(closes))]
+        ath = max(closes)
+        insights = {
+            "mainStrategy": "combo" if "combo" in books else next(iter(books)),
+            "regimeNow": reg[-1],
+            "regimeDays": next((k for k in range(1, len(reg)) if reg[-1 - k] != reg[-1]), len(reg)),
+            "volNow": vols[-1],
+            "volPercentile": percentile_rank([v for v in vols if v is not None], vols[-1]) if vols[-1] is not None else None,
+            "volMedian": sorted(v for v in vols if v is not None)[len([v for v in vols if v is not None]) // 2],
+            "ath": ath,
+            "athDrawdownPct": (closes[-1] / ath - 1) * 100,
+            "daysSinceAth": len(closes) - 1 - max(i for i, v in enumerate(closes) if v == ath),
+            "forwardByRegime": {"strategy": forward_by_regime(reg, main_navs, 30), "hold": forward_by_regime(reg, closes, 30)},
+            "outlook": {
+                h: {"strategy": block_bootstrap(main_ret, d), "hold": block_bootstrap(bh_ret, d)}
+                for h, d in (("m1", 30), ("m3", 91), ("y1", 365))
+            },
+        }
     return {
         "from": start.isoformat(),
         "to": hourly[-1].ts.isoformat() if hourly else None,
         "slippagePct": cfg.backtest.slippage_pct,
-        "note": "1시간 종가 기준 시뮬레이션. 실제보다 늦게 사고팔며, 과거 성적이 앞으로의 수익을 뜻하지 않아요.",
+        "note": "1시간 종가 기준 시뮬레이션. 1분봉 연구 결과와 몇 %p 차이가 날 수 있고, 과거 성적이 앞으로의 수익을 뜻하지 않아요.",
         "results": results,
         "buyHold": {
             "returnPct": (bh_navs[-1] - 1) * 100 if bh_navs else None,
+            "cagrPct": _cagr(bh_curve),
             "mddPct": max_drawdown(bh_navs),
-            "yearly": yearly(bh_curve),
-            "curve": {"t": [t.isoformat() for t, _ in thin(bh_curve)], "nav": [round(v, 5) for _, v in thin(bh_curve)]},
+            "yearly": _yearly(bh_curve),
+            "recent": _recent(bh_hourly),
+            "curve": {"t": [t.isoformat() for t, _ in _thin(bh_curve)], "nav": [round(v, 5) for _, v in _thin(bh_curve)]},
         },
+        "insights": insights,
     }
 
 

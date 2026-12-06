@@ -25,17 +25,22 @@ from .conftest import base_cfg
 def test_default_config_is_valid_and_paper_only():
     cfg = base_cfg()
     assert cfg.live_enabled is False
-    assert [sid for sid, _ in cfg.strategy_items()] == ["breakout", "trend", "grid"]
+    assert [sid for sid, _ in cfg.strategy_items()] == ["combo", "trend4h", "channel", "ma", "breakout"]
 
 
 def test_live_total_over_cap_rejected():
     with pytest.raises(ValidationError, match="max_total_live_krw"):
-        base_cfg(live_enabled=True, strategies={"breakout": {"live_krw": 200_000}, "trend": {"live_krw": 200_000}})
+        base_cfg(live_enabled=True, strategies={"combo": {"live_krw": 200_000}, "trend4h": {"live_krw": 200_000}})
 
 
-def test_grid_level_smaller_than_min_order_rejected():
-    with pytest.raises(ValidationError, match="한 칸"):
-        base_cfg(strategies={"grid": {"live_krw": 20_000, "levels": 5}})
+def test_combo_live_too_small_rejected():
+    with pytest.raises(ValidationError):
+        base_cfg(strategies={"combo": {"live_krw": 10_000}})
+
+
+def test_old_strategy_keys_rejected():
+    with pytest.raises(ValidationError):  # 예전 config.yaml(trend · grid)은 바꿔야 한다
+        base_cfg(strategies={"grid": {"levels": 5}})
 
 
 def test_unknown_key_rejected():

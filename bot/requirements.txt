@@ -6,3 +6,5 @@ PyYAML==6.0.3
 structlog==26.1.0
 PyJWT==2.15.1
 firebase-admin==7.8.0
+# Windows에는 시간대 데이터(Asia/Seoul)가 없어서 필요해요. 리눅스 · Docker에서도 해 없음
+tzdata==2026.6

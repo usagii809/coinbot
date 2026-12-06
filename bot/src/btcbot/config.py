@@ -4,6 +4,7 @@
 - API 키 · 토큰 · Firebase 서비스 계정은 여기서 다루지 않는다 (`secrets.py`).
 - 값끼리 모순이 있으면 기동을 거부한다. 잘못된 설정으로 주문이 나가는 것보다 안 뜨는 편이 안전하다.
 
+전략 5개: combo(종합, 메인) · trend4h · channel · ma · breakout. 근거는 1분봉 9년 연구 보고서.
 전략마다 장부가 두 개 있을 수 있다.
 - paper: 항상 켜짐. 가상 돈(`paper_krw`)으로 같은 신호를 따라가며 성적을 비교한다.
 - live: `live_krw > 0`이고 최상위 `live_enabled: true`일 때만. 그 금액 안에서만 실제 주문한다.
@@ -40,41 +41,60 @@ class _StrategyBase(_Strict):
 
 
 class VolatilityBreakoutConfig(_StrategyBase):
-    """변동성 돌파: 오늘 시가 + k × 전날 변동폭을 넘으면 사고, 다음 날 9시(업비트 일봉 시작)에 판다."""
+    """변동성 돌파 (비교용): 오늘 시가 + k × 전날 변동폭을 넘으면 사고, 다음 날 9시에 판다."""
 
-    k: float = Field(default=0.5, gt=0, le=1.5)
-    ma_filter_days: int = Field(default=5, ge=0, le=60)  # 0이면 끔. 오늘 시가가 N일 이동평균 위일 때만 진입
+    k: float = Field(default=0.7, gt=0, le=1.5)
+    ma_filter_days: int = Field(default=5, ge=0, le=60)  # 0이면 끔. 오늘 시가가 N일 평균 위일 때만 진입
 
 
-class TrendFollowingConfig(_StrategyBase):
-    """추세 추종: 1시간봉 EMA 단기 > 장기이고 가격이 장기선 위면 보유, ATR 추적 손절선을 깨면 판다."""
+class Trend4hConfig(_StrategyBase):
+    """추세 4시간봉: EMA 단기 > 장기, 4시간봉 종가 > 장기, 어제 종가 > N일 평균이면 보유.
+    추적 손절선(보유 중 최고 종가 − ATR × 배수)은 4시간봉 종가로만 확인한다."""
 
     ema_fast: int = Field(default=20, ge=2)
     ema_slow: int = Field(default=60, ge=3)
     atr_period: int = Field(default=14, ge=2)
     atr_mult: float = Field(default=3.0, gt=0)
+    regime_days: int = Field(default=100, ge=0, le=190)  # 0이면 필터 끔. 일봉 200개 안에서 계산
 
     @model_validator(mode="after")
-    def _fast_lt_slow(self) -> "TrendFollowingConfig":
+    def _fast_lt_slow(self) -> "Trend4hConfig":
         if self.ema_fast >= self.ema_slow:
-            raise ValueError("trend.ema_fast는 ema_slow보다 작아야 합니다")
+            raise ValueError("trend4h.ema_fast는 ema_slow보다 작아야 합니다")
+        if self.ema_slow + self.atr_period > 300:
+            raise ValueError("trend4h: ema_slow + atr_period가 너무 큽니다 (4시간봉 400개 안에서 계산)")
         return self
 
 
-class GridConfig(_StrategyBase):
-    """그리드: 20일 평균 ± width_pct 구간을 levels칸으로 나눠, 내려갈수록 더 많이 보유한다."""
+class ChannelConfig(_StrategyBase):
+    """돌파 채널: 최근 entry_days일 최고가를 넘으면 사고, 최근 exit_days일 최저가를 깨면 판다."""
 
-    ma_days: int = Field(default=20, ge=5, le=120)
-    width_pct: float = Field(default=10.0, gt=1, lt=50)
-    levels: int = Field(default=5, ge=2, le=20)
-    # 구간 하단보다 이만큼 더 빠지면 전량 정리하고, 구간 안으로 돌아올 때까지 쉰다.
-    break_pct: float = Field(default=3.0, ge=0)
+    entry_days: int = Field(default=20, ge=5, le=120)
+    exit_days: int = Field(default=10, ge=2, le=120)
+
+    @model_validator(mode="after")
+    def _order(self) -> "ChannelConfig":
+        if self.exit_days >= self.entry_days:
+            raise ValueError("channel.exit_days는 entry_days보다 작아야 합니다")
+        return self
+
+
+class MaFilterConfig(_StrategyBase):
+    """N일 평균 (비교용): 어제 종가가 N일 평균 위면 그날 보유."""
+
+    days: int = Field(default=50, ge=5, le=190)
+
+
+class ComboConfig(_StrategyBase):
+    """종합 (메인): 추세 4시간봉 절반 + 돌파 채널 절반. 두 전략의 설정은 trend4h · channel 항목을 그대로 쓴다."""
 
 
 class StrategiesConfig(_Strict):
+    combo: ComboConfig = ComboConfig()
+    trend4h: Trend4hConfig = Trend4hConfig()
+    channel: ChannelConfig = ChannelConfig()
+    ma: MaFilterConfig = MaFilterConfig()
     breakout: VolatilityBreakoutConfig = VolatilityBreakoutConfig()
-    trend: TrendFollowingConfig = TrendFollowingConfig()
-    grid: GridConfig = GridConfig()
 
 
 # ---------------------------------------------------------------- 공통
@@ -130,7 +150,7 @@ class FirebaseConfig(_Strict):
 
 class BacktestConfig(_Strict):
     enabled: bool = True
-    days: int = Field(default=180, ge=0, le=5000)  # 0이면 업비트에 있는 전체 기간 (2017년~)
+    days: int = Field(default=0, ge=0, le=5000)  # 0이면 업비트에 있는 전체 기간 (2017년~)
 
     @field_validator("days")
     @classmethod
@@ -179,7 +199,7 @@ class AppConfig(_Strict):
 
     def strategy_items(self) -> list[tuple[str, _StrategyBase]]:
         s = self.strategies
-        return [("breakout", s.breakout), ("trend", s.trend), ("grid", s.grid)]
+        return [("combo", s.combo), ("trend4h", s.trend4h), ("channel", s.channel), ("ma", s.ma), ("breakout", s.breakout)]
 
     @model_validator(mode="after")
     def _consistent(self) -> "AppConfig":
@@ -192,9 +212,9 @@ class AppConfig(_Strict):
                 total_live += sc.live_krw
         if self.live_enabled and total_live > self.risk.max_total_live_krw:
             errors.append(f"실전 금액 합계 {total_live:,}원이 risk.max_total_live_krw {self.risk.max_total_live_krw:,}원을 넘습니다")
-        g = self.strategies.grid
-        if g.live_krw and g.live_krw / g.levels < UPBIT_MIN_ORDER_KRW:
-            errors.append(f"grid: 실전 금액 {g.live_krw:,}원을 {g.levels}칸으로 나누면 한 칸이 최소 주문금액보다 작습니다")
+        c = self.strategies.combo
+        if c.live_krw and c.live_krw / 2 < UPBIT_MIN_ORDER_KRW * 2:
+            errors.append(f"combo: 실전 금액 {c.live_krw:,}원은 절반씩 나뉘므로 최소 {UPBIT_MIN_ORDER_KRW * 4:,}원 이상이어야 합니다")
         if errors:
             raise ValueError("; ".join(errors))
         return self
